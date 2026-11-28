@@ -6,12 +6,15 @@
   </Configurations>
   <Folder Name="/samples/">
     <Project Path="samples/AspNetCoreSse/AspNetCoreSse.csproj" />
+    <Project Path="samples/BlazorRenderer/BlazorRenderer.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/A2UI.Agent/A2UI.Agent.csproj" />
     <Project Path="src/A2UI.Core/A2UI.Core.csproj" />
+    <Project Path="src/A2UI.Renderer.Blazor/A2UI.Renderer.Blazor.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/A2UI.Renderer.Blazor.Tests/A2UI.Renderer.Blazor.Tests.csproj" />
     <Project Path="tests/AspNetCoreSseSmoke/AspNetCoreSseSmoke.csproj" />
     <Project Path="tests/Conformance/Conformance.csproj" />
     <Project Path="tests/PackageSmoke/PackageSmoke.csproj" />

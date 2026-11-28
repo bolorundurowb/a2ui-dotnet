@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>BlazorRenderer</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/A2UI.Core/A2UI.Core.csproj" />
+    <ProjectReference Include="../../src/A2UI.Renderer.Blazor/A2UI.Renderer.Blazor.csproj" />
+  </ItemGroup>
+
+</Project>

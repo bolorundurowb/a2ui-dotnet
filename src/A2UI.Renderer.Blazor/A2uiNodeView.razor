@@ -1,0 +1,61 @@
+@namespace A2UI.Renderer.Blazor
+@implements IDisposable
+
+@if (_node is not null && _renderer is not null)
+{
+    @_Render
+}
+else if (_node is not null && _renderer is null && Context.Fallbacks?.Error is { } errorFallback)
+{
+    @errorFallback(new A2uiErrorInfo(_node.ComponentId, new A2uiFallbackError("unknown-type", _node.ComponentType), ParentComponentType))
+}
+
+@code {
+    [CascadingParameter]
+    private A2uiRendererContext Context { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public string InstanceId { get; set; } = "";
+
+    [Parameter]
+    public string? ParentComponentType { get; set; }
+
+    [Parameter]
+    public EventCallback<ActionResult> OnAction { get; set; }
+
+    [Parameter]
+    public EventCallback<RendererError> OnError { get; set; }
+
+    private ResolvedNode? _node;
+    private ComponentRenderer? _renderer;
+    private IDisposable? _subscription;
+
+    protected override void OnParametersSet()
+    {
+        _subscription?.Dispose();
+        _subscription = null;
+        _node = Context.State.GetNode(InstanceId);
+        _renderer = _node is null ? null : Context.Implementations.GetRenderer(_node.ComponentType);
+
+        if (_node is not null)
+            _subscription = Context.State.Subscribe(InstanceId, Refresh);
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    private RenderFragment _Render => builder =>
+    {
+        if (_node is null || _renderer is null)
+            return;
+
+        var sequence = 0;
+        var context = new NodeRenderContext(_node, Context.State, ParentComponentType, OnAction, OnError);
+        _renderer(context, builder, ref sequence);
+    };
+
+    public void Dispose()
+    {
+        _subscription?.Dispose();
+        _subscription = null;
+    }
+}

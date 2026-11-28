@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <Description>Blazor framework adapter for rendering A2UI surfaces.</Description>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>A2UI.Renderer.Blazor</RootNamespace>
+    <NoWarn>$(NoWarn);ASP0006</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../A2UI.Core/A2UI.Core.csproj" />
+  </ItemGroup>
+
+</Project>

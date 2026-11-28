@@ -1,0 +1,96 @@
+@namespace A2UI.Renderer.Blazor
+@implements IDisposable
+
+@if (_context is not null)
+{
+    <CascadingValue Value="_context" IsFixed="true">
+        @if (_rootInstanceId is not null)
+        {
+            <A2uiNodeView @key="_rootInstanceId"
+                          InstanceId="@_rootInstanceId"
+                          OnAction="OnAction"
+                          OnError="OnError" />
+        }
+        else if (Fallbacks?.Pending is { } pending)
+        {
+            @pending(new A2uiPendingInfo("root"))
+        }
+    </CascadingValue>
+}
+
+@code {
+    /// <summary>The session that owns the surface.</summary>
+    [Parameter, EditorRequired]
+    public SurfaceSession Session { get; set; } = default!;
+
+    /// <summary>The surface identifier.</summary>
+    [Parameter, EditorRequired]
+    public string SurfaceId { get; set; } = "";
+
+    /// <summary>The catalog registry.</summary>
+    [Parameter, EditorRequired]
+    public CatalogRegistry Catalogs { get; set; } = default!;
+
+    /// <summary>The component renderers. Defaults to the Basic Catalog set.</summary>
+    [Parameter]
+    public ComponentRenderRegistry? Implementations { get; set; }
+
+    /// <summary>Optional placeholders for unresolved nodes.</summary>
+    [Parameter]
+    public A2uiFallbacks? Fallbacks { get; set; }
+
+    /// <summary>An optional function evaluator for local function calls.</summary>
+    [Parameter]
+    public FunctionEvaluator? Functions { get; set; }
+
+    /// <summary>Receives outbound <c>action</c> messages from user input.</summary>
+    [Parameter]
+    public EventCallback<ActionResult> OnAction { get; set; }
+
+    /// <summary>Receives renderer errors from failed invocations.</summary>
+    [Parameter]
+    public EventCallback<RendererError> OnError { get; set; }
+
+    private A2uiRendererState? _state;
+    private A2uiRendererContext? _context;
+    private string? _rootInstanceId;
+    private void OnSurfaceChanged() => Refresh();
+
+    protected override void OnParametersSet()
+    {
+        if (_state is null || _state.SurfaceId != SurfaceId || !ReferenceEquals(_state.Session, Session))
+            ResetState();
+
+        _rootInstanceId = _state?.GetRootNode()?.InstanceId;
+    }
+
+    private void ResetState()
+    {
+        if (_state is not null)
+            _state.Changed -= OnSurfaceChanged;
+        _state?.Dispose();
+        _state = new A2uiRendererState(Session, Catalogs, SurfaceId, Functions);
+        _state.Changed += OnSurfaceChanged;
+        _context = new A2uiRendererContext(
+            _state,
+            Implementations ?? Basic.BasicCatalogRenderers.CreateRegistry(),
+            Fallbacks);
+        _rootInstanceId = _state.GetRootNode()?.InstanceId;
+    }
+
+    private void Refresh() =>
+        InvokeAsync(() =>
+        {
+            _rootInstanceId = _state?.GetRootNode()?.InstanceId;
+            StateHasChanged();
+        });
+
+    public void Dispose()
+    {
+        if (_state is not null)
+            _state.Changed -= OnSurfaceChanged;
+        _state?.Dispose();
+        _state = null;
+        _context = null;
+    }
+}

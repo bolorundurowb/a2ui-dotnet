@@ -1,0 +1,112 @@
+@page "/"
+@rendermode InteractiveServer
+@implements IDisposable
+
+<section class="demo">
+    <A2uiSurface Session="AppState.Session"
+                 SurfaceId="@AppState.DemoSurfaceId"
+                 Catalogs="AppState.Catalogs"
+                 OnAction="HandleAction" />
+
+    @if (_lastAction is not null)
+    {
+        <aside class="action-log">
+            <h2>Last action</h2>
+            <pre>@_lastAction</pre>
+        </aside>
+    }
+</section>
+
+@code {
+    private string? _lastAction;
+
+    protected override void OnInitialized()
+    {
+        if (!AppState.Session.TryGetSurface(AppState.DemoSurfaceId, out _))
+            SeedDemoSurface();
+        AppState.Session.Changed += OnSessionChanged;
+    }
+
+    private void OnSessionChanged(SurfaceChange change)
+    {
+        if (change.SurfaceId == AppState.DemoSurfaceId)
+            _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void SeedDemoSurface()
+    {
+        var envelope = new
+        {
+            version = "1.0",
+            createSurface = new
+            {
+                surfaceId = AppState.DemoSurfaceId,
+                catalogId = CatalogRegistry.BasicCatalogId,
+                sendDataModel = true,
+                dataModel = new { amount = "₦4,843", currency = "NGN", agree = false },
+                components = new object[]
+                {
+                    new
+                    {
+                        id = "root",
+                        component = "Column",
+                        children = new[] { "amount", "currencyField", "agree", "pay" }
+                    },
+                    new { id = "amount", component = "Text", text = "Wallet top-up (NGN, ₦)" },
+                    new
+                    {
+                        id = "currencyField",
+                        component = "TextField",
+                        label = "Amount",
+                        placeholder = "₦0.00",
+                        value = new Dictionary<string, object> { ["@path"] = "/amount" }
+                    },
+                    new
+                    {
+                        id = "agree",
+                        component = "CheckBox",
+                        label = "I agree to debit in NGN",
+                        value = new Dictionary<string, object> { ["@path"] = "/agree" }
+                    },
+                    new Dictionary<string, object>
+                    {
+                        ["id"] = "pay",
+                        ["component"] = "Button",
+                        ["child"] = "payLabel",
+                        ["action"] = new Dictionary<string, object>
+                        {
+                            ["event"] = new Dictionary<string, object>
+                            {
+                                ["name"] = "pay",
+                                ["context"] = new Dictionary<string, object>
+                                {
+                                    ["amount"] = new Dictionary<string, object> { ["@path"] = "/amount" },
+                                    ["currency"] = new Dictionary<string, object> { ["@path"] = "/currency" }
+                                }
+                            }
+                        },
+                        ["@accessibility"] = new Dictionary<string, object>
+                        {
+                            ["label"] = "Pay in Nigerian naira"
+                        }
+                    },
+                    new { id = "payLabel", component = "Text", text = "Pay now" }
+                }
+            }
+        };
+
+        var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(envelope, AppState.JsonOptions);
+        WireMessage.TryDecode(bytes, WireDirection.AgentToRenderer, out var message, out _);
+        _ = AppState.Session.Apply(message!);
+    }
+
+    private Task HandleAction(ActionResult result)
+    {
+        if (result.Message is not null)
+            _lastAction = System.Text.Json.JsonSerializer.Serialize(result.Message.Envelope, AppState.JsonOptions);
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    public void Dispose() => AppState.Session.Changed -= OnSessionChanged;
+}
