@@ -57,6 +57,18 @@ dotnet run --project samples/AspNetCoreSse -c Release -- --urls http://127.0.0.1
 See the [SSE sample guide](samples/AspNetCoreSse/README.md) for the framing,
 metadata and reconnect contract.
 
+## Blazor renderer sample and tests
+
+The Blazor framework adapter is optional and not part of the NuGet smoke script.
+Run its headless checks and sample from the repository root.
+
+```powershell
+dotnet run --project tests/A2UI.Renderer.Blazor.Tests -c Release
+dotnet run --project samples/BlazorRenderer -c Release -- --urls http://127.0.0.1:5090
+```
+
+See the [Blazor adapter guide](docs/renderer-blazor.md) for API notes and verification status.
+
 ## Pinned conformance and schema comparison
 
 Run the correctness and scaling inventory separately. The JSON reports include

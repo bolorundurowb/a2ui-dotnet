@@ -148,7 +148,7 @@ Treat a median latency increase or throughput decrease of 15% or more, or an all
 | Capability | Planned scope |
 | --- | --- |
 | Optional catalog extensions | Verify declared extension catalogs and their host requirements, starting with MCP and VegaChart v1 as candidates. [#35](https://github.com/bolorundurowb/a2ui-dotnet/issues/35) |
-| Renderer framework adapters | Ship separately from the SDKs. Select and verify the first adapter, with Blazor as a candidate. [#36](https://github.com/bolorundurowb/a2ui-dotnet/issues/36) |
+| Renderer framework adapters | `A2UI.Renderer.Blazor` (not packable yet) renders Basic Catalog surfaces via `NodeResolver`. Verified: local `HtmlRenderer` tests (bindings, actions, accessibility ARIA, user activation, subscription cleanup) and a Blazor Server sample. Not verified: full blueprint §8 matrix, v0.9 catalog path, trimming/AOT, CI sample run. Framework choice **Blazor** is **proposed** pending maintainer confirmation. [#36](https://github.com/bolorundurowb/a2ui-dotnet/issues/36) · [Blazor adapter guide](renderer-blazor.md) |
 | Additional transports | Ship independently of the SDKs. Select and verify the first binding beyond the ASP.NET Core SSE sample, with A2A and AG-UI as candidates. [#37](https://github.com/bolorundurowb/a2ui-dotnet/issues/37) |
 
 A2UI 0.9.1 and other legacy wire versions remain outside the stable profile. Reconsider 0.9.1 with a named consumer and captured payloads in the required directions.
