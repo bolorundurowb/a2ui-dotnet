@@ -554,8 +554,22 @@ internal static class AgentSmoke
             throw new InvalidOperationException("An Express validation diagnostic exposed the supplied string.");
     }
 
+    private static void CheckFluentBuilder()
+    {
+        var tree = new A2UI.Agent.Builder.V10.Basic.Card
+        {
+            Id = "smoke_card",
+            Child = new A2UI.Agent.Builder.V10.Basic.Text { Id = "smoke_text", TextValue = "₦1,200" }
+        };
+        var components = A2UI.Agent.Builder.ComponentFlattener.FlattenComponentTree(tree);
+        if (components.Count != 2 || components[0]["component"]?.GetValue<string>() != "Text" ||
+            components[1]["child"]?.GetValue<string>() != "smoke_card__smoke_text")
+            throw new InvalidOperationException("Fluent builder flattening did not match the expected wire order.");
+    }
+
     internal static void Run()
     {
+        CheckFluentBuilder();
         CheckMacros();
         CheckSkillExport();
         CheckExpress();

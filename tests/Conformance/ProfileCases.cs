@@ -18,8 +18,6 @@ internal static class ProfileCases
             ("excluded", Legacy),
         ("conformance/agent/atom/compiler.yaml" or "conformance/agent/elemental/compiler.yaml", _) =>
             ("excluded", "This experimental Python-only inference format is outside the stable profile."),
-        ("conformance/agent/builder/builder.yaml", _) when id.EndsWith("_v1_0", StringComparison.Ordinal) =>
-            ("excluded", "The optional typesafe builder is outside the first stable profile (#74)."),
         ("conformance/agent/streamed_answer.yaml", _) =>
             ("excluded", "The optional agent-renderer streamed answer is outside the first stable profile (#75)."),
         ("conformance/agent/express/response_streaming.yaml", _) =>
