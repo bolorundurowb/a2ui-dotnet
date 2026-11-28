@@ -77,7 +77,7 @@ void Apply(byte[] utf8)
 ```
 
 - Share a registry configured by the host. Install it before opening sessions. `catalogId` supplies the default for the surface and `@catalogId` selects a different registered catalogue for one item. The registry resolves supported schema references offline. Host code supplies any platform widget needed by the custom component.
-- Serialise messages and local edits within each session. Strict validation requires a complete reachable graph in each component batch. The default progressive mode allows references to later components. Dispose resolvers and the session when the renderer closes.
+- Serialise messages and local edits within each session. Strict validation requires a complete reachable graph in each component batch. The default progressive mode allows references to later components. An optional second argument to `Apply` replaces the session graph rules for one call; use `GraphValidationOptions.ForCall` and treat each omitted allowance as strict. Dispose resolvers and the session when the renderer closes.
 - Drive controls from `NodeResolver.Nodes` and its change events. Write to writable properties through the resolver so a templated item keeps its scope. Pass `userInitiated: true` only for a genuine user interaction. Forward the action and opted-in data-model metadata to the owning agent.
 - Inspect `A2uiDiagnostic` and `RendererError` results before continuing a rejected turn. A network host should log only the diagnostic fields its policy allows.
 

@@ -20,6 +20,7 @@ The first turn negotiates capabilities, creates the form and sends separate comp
 | Express | Batch compile, decompile, wrapping, response parsing and prompt generation with the Basic Catalog golden corpus. | Batch compile, decompile, wrapping and response parsing pass 218 of the 222 pinned cases in `conformance/agent/express`. The four exclusions use v0.9 catalogs. All 43 Basic Catalog examples round-trip through the public .NET APIs. On .NET 8.0.34, the unmodified input messages produced identical Express text and ordered output envelopes, including component order, with no diagnostics compared with Python Agent 0.12.0 and the Python Agent source at the pinned revision. The round-trip comparison with the original messages folds initial updates into surface creation and uses the canonical root path, as in the pinned Python test. 19 of the 20 Express mixed-catalog cases and all four Express renderer state cases pass, and the remaining mixed-catalog case uses a v0.9 catalog. The compile growth case passes at 4.24 times the time for four times the size (limit 8). All applicable Express prompt, skill and request-processor cases pass. `RequestProcessor.DefaultFormat` is Express; set it or pass an explicit format when Direct JSON is required. See [Express prompts](express-prompts.md). |
 | Express streaming | Incremental parsing and emission, ordered text and UI, and diagnostics for partial or malformed output. | Pending [#33](https://github.com/bolorundurowb/a2ui-dotnet/issues/33) and the pinned Express streaming cases. |
 | Agent macros | Catalog-aware expansion with scoped IDs, nested macros and shared Core validation. | `MacroExpander` passes 45 of the 46 pinned macro cases that use a 1.0 envelope. The 24 v0.9 cases and one case that sends `"@catalogId": null` are excluded. See [Agent macros](#agent-macros). |
+| Typesafe builder (optional) | Hierarchical v1.0 Basic Catalog authoring, deterministic flattening, and wire envelope packaging outside the first stable release profile. | All 11 pinned v1.0 cases in `conformance/agent/builder/builder.yaml` pass through `ComponentFlattener`, `BuilderEnvelopes` and the Basic Catalog builder types on .NET 8.0.34 for Windows x64. The 11 legacy v0.9 twin cases remain excluded. See [Typesafe builder](#typesafe-builder). |
 | Trimming and Native AOT | Preserve support in the Core and Agent API design. Verify headless consumers for each claimed deployment target. | Windows x64 scaffold publish and execution passed for trimmed .NET 8 and Native AOT .NET 8 and 10. A trimmed .NET 8 Core package consumer and a .NET 8 Native AOT smoke application passed with the wire, catalog and surface APIs. Broader deployment verification is pending. |
 
 ## Conformance release gate
@@ -28,7 +29,7 @@ The stable release requires every applicable case to pass in the pinned
 correctness and scaling inventories. An exclusion has a specific profile or
 fixture reason. Pending cases stay applicable and block the release. The first
 stable profile excludes legacy A2UI v0.x, the experimental Atom and Elemental
-inference formats, and the optional typesafe builder, streamed answers and
+inference formats, and the optional streamed answers and
 per-call validation configuration.
 
 | Pending coverage | Cases | Owner |
@@ -78,7 +79,7 @@ The Windows x64 Release run on .NET 8.0.34 passed 510 Core and 344 Agent cases, 
 
 ## Core state behaviour
 
-`SurfaceSession` defaults to progressive topology validation for streamed updates. It accepts temporarily missing roots, forward references and orphans. Use `GraphValidationOptions.Strict` to require a complete reachable graph after each nonempty component batch. Both modes enforce composition, cycles and a 50-edge graph nesting limit before committing. Core also checks JSON container nesting in component values and data models, limits nested component function calls to five, and rejects renderer bindings or actions that call agent-only functions. A component with an explicit `@index` call may arrive before its parent in a progressive update. When the component is reachable from the root, every occurrence of it must be inside a collection template. A rejected operation preserves the previous snapshot and emits no change event.
+`SurfaceSession` defaults to progressive topology validation for streamed updates. It accepts temporarily missing roots, forward references and orphans. Use `GraphValidationOptions.Strict` to require a complete reachable graph after each nonempty component batch. Both modes enforce composition, cycles and a 50-edge graph nesting limit before committing. Optional per-call rules belong to the `agent_renderer_app` feature and are outside the first stable profile. Pass a second argument to `SurfaceSession.Apply` to replace the session rules for that call only. Build the value with `GraphValidationOptions.ForCall`, where each allowance you omit defaults to strict. When the argument is omitted, the session keeps its configured `GraphValidationOptions`. Progressive leaf caching still applies only when the effective rules match `GraphValidationOptions.Progressive`. Core also checks JSON container nesting in component values and data models, limits nested component function calls to five, and rejects renderer bindings or actions that call agent-only functions. A component with an explicit `@index` call may arrive before its parent in a progressive update. When the component is reachable from the root, every occurrence of it must be inside a collection template. A rejected operation preserves the previous snapshot and emits no change event.
 
 Hosts serialise calls into each session. Local `WriteData` calls and remote `updateDataModel` messages commit in call order, with the last successful write taking effect. Reads use immutable snapshots. A missing pointer returns false, and a stored JSON null returns true with a null value. A null write deletes an object member, leaves a null slot in an array, or resets the root to an empty object. Change events carry the committed snapshot and the write's pointer so consumers can refresh bindings that overlap it. Reentrant writes are rejected.
 
@@ -140,6 +141,12 @@ The report gives median time and managed bytes allocated on the calling thread p
 
 Treat a median latency increase or throughput decrease of 15% or more, or an allocation increase of 10% or more, as a regression to investigate. Confirm it in repeat runs of both revisions on the same otherwise idle machine before drawing a conclusion. Hosted runners vary in speed, so the workflow publishes the measurements without enforcing these thresholds across jobs.
 
+
+## Typesafe builder
+
+The optional `typesafe_builder_api` feature lets agents author nested Basic Catalog component trees in C# and flatten them into the post-order wire lists required by `updateComponents`. The entry points are `ComponentFlattener.FlattenComponentTree`, `BuilderEnvelopes.Build`, and the v1.0 Basic Catalog types under `A2UI.Agent.Builder.V10.Basic`. The conformance project replays the declarative AST of the pinned suite through these public types.
+
+On .NET 8.0.34 for Windows x64 at upstream revision `d63fd4306da7c3ffb0c8d2b5d5ef5d4507605dbe`, the Release conformance run passes all 11 v1.0 builder cases. Each case compares its output with the golden envelopes and validates the golden through `SurfaceSession`. The trimmed and Native AOT deployment smoke runs include a focused flatten check and produced no new analyser warnings.
 
 ## Optional integrations
 

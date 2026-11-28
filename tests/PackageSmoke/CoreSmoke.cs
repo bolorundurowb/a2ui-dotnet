@@ -16,6 +16,7 @@ internal static class CoreSmoke
         CheckValidationSchema();
         CheckCandidateGraph();
         CheckProgressiveLeafComposition();
+        CheckPerCallGraphValidation();
         CheckResourceLimits();
         CheckHostPolicies();
         var custom = """
@@ -373,6 +374,62 @@ internal static class CoreSmoke
         Require(fork.TryGetSurface("leaf", out var after) && after!.Components.ContainsKey("label"));
         Require(session.TryGetSurface("leaf", out var original) && ReferenceEquals(before, original) &&
             !original!.Components.ContainsKey("label"));
+    }
+
+    private static void CheckPerCallGraphValidation()
+    {
+        var registry = new CatalogRegistry();
+        var catalogId = CatalogRegistry.BasicCatalogId;
+        var orphanBatch = """
+            {"version":"1.0","createSurface":{"surfaceId":"orphan","catalogId":"$CATALOG",
+              "components":[
+                {"id":"root","component":"Text","text":"Root"},
+                {"id":"extra","component":"Text","text":"Extra"}]}}
+            """.Replace("$CATALOG", catalogId, StringComparison.Ordinal);
+        using var strictSession = new SurfaceSession(registry, GraphValidationOptions.Strict);
+        var relaxed = GraphValidationOptions.ForCall(allowOrphanComponents: true);
+        Require(strictSession.Apply(Decode(orphanBatch), relaxed) is null);
+        Require(strictSession.Apply(Decode(orphanBatch.Replace("orphan", "orphan2", StringComparison.Ordinal)))?.Code
+            == "orphanComponent");
+
+        using var progressiveSession = new SurfaceSession(registry);
+        Require(progressiveSession.Apply(Decode(orphanBatch.Replace("orphan", "tight", StringComparison.Ordinal)),
+            GraphValidationOptions.ForCall())?.Code == "orphanComponent");
+        Require(progressiveSession.Apply(Decode(orphanBatch.Replace("orphan", "free", StringComparison.Ordinal))) is null);
+
+        var dangling = """
+            {"version":"1.0","createSurface":{"surfaceId":"dangling","catalogId":"$CATALOG",
+              "components":[{"id":"root","component":"Column","children":["missing"]}]}}
+            """.Replace("$CATALOG", catalogId, StringComparison.Ordinal);
+        Require(progressiveSession.Apply(Decode(dangling), relaxed)?.Code == "danglingReference");
+        CheckPerCallRulesDoNotStaleProgressiveCache(registry);
+    }
+
+    private static void CheckPerCallRulesDoNotStaleProgressiveCache(CatalogRegistry registry)
+    {
+        const string definition = """
+            {"catalogId":"test:per-call-cache","protocolVersion":"1.0","components":{
+              "Container":{"type":"object","properties":{"child":{"$ref":"common_types.json#/$defs/Child"}},
+                "allowedChildren":["Label"]},
+              "Label":{"type":"object","allowedParents":["Container"]},
+              "Other":{"type":"object"}}}
+            """;
+        Require(registry.TryRegister(Encoding.UTF8.GetBytes(definition), out var registration), registration);
+        using var session = new SurfaceSession(registry);
+        Require(session.Apply(Decode("""
+            {"version":"1.0","createSurface":{"surfaceId":"cache","catalogId":"test:per-call-cache",
+              "components":[{"id":"root","component":"Container","child":"label"}]}}
+            """)) is null);
+
+        // This call is neither strict nor progressive, so it replaces the edges that the session had cached.
+        Require(session.Apply(Decode("""
+            {"version":"1.0","updateComponents":{"surfaceId":"cache","components":[
+              {"id":"root","component":"Container","child":"other"}]}}
+            """), GraphValidationOptions.ForCall(allowDanglingReferences: true)) is null);
+        Require(session.Apply(Decode("""
+            {"version":"1.0","updateComponents":{"surfaceId":"cache","components":[
+              {"id":"other","component":"Other"}]}}
+            """))?.Code == "unallowedChild");
     }
 
     private static void CheckSessionDisposal(CatalogRegistry registry)
