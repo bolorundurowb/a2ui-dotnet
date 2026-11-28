@@ -10,4 +10,9 @@
     <Description>Provider-neutral A2UI Agent SDK for .NET.</Description>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="PackageSmoke" />
+    <InternalsVisibleTo Include="DeploymentSmoke" />
+  </ItemGroup>
+
 </Project>
