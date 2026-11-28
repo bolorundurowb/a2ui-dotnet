@@ -26,13 +26,6 @@ internal static class ProfileCases
             ("excluded", "The optional per-call validation configuration is outside the first stable profile (#76)."),
         ("conformance/agent/express/response_streaming.yaml", _) =>
             ("pending", "Incremental Express response streaming is tracked in #33."),
-        (PromptGenerator, _) => ("pending", "Express prompt generation is tracked in #71."),
-        (RequestProcessor, "test_format_override_replaces_the_generator_format") =>
-            ("pending", "Express format override in the request processor is tracked in #71."),
-        (RequestProcessor, _) when id.Contains("express", StringComparison.OrdinalIgnoreCase) =>
-            ("pending", "Express format binding in the request processor is tracked in #71."),
-        ("conformance/agent/skill.yaml", _) when id.StartsWith("test_express_", StringComparison.Ordinal) =>
-            ("pending", "Express skill generation is tracked in #71."),
         ("conformance/core/actions.yaml", "test_action_function_call_local_mutation_no_event_dispatched" or
             "test_action_function_call_execution_error") when OutboundCases.ExclusionReason(path, id) is not null =>
             ("pending", "The conformance adapter for registered host effects is tracked in #25."),
