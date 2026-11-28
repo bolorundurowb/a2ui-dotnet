@@ -554,6 +554,37 @@ internal static class AgentSmoke
             throw new InvalidOperationException("An Express validation diagnostic exposed the supplied string.");
     }
 
+    private static void CheckChunkedStreamingBoundaries()
+    {
+        const string payload =
+            """[{"version":"1.0","createSurface":{"surfaceId":"s"}},{"version":"1.0","updateDataModel":{"surfaceId":"s","value":{"text":"Hello — ₦100"}}}]""";
+        var wrapped = "<a2ui-json>" + payload + "</a2ui-json>";
+
+        foreach (var split in new[] { 1, 3, 16, 64 })
+        {
+            using var state = new RendererState(new CatalogRegistry());
+            var stream = new DirectJsonStream(state);
+            for (var i = 0; i < wrapped.Length; i += split)
+                stream.Read(wrapped.Substring(i, Math.Min(split, wrapped.Length - i)), out _);
+
+            if (stream.Read("", out _, final: true) is not null || !state.TryGetSurface("s", out _))
+                throw new InvalidOperationException($"Split size {split} did not compile the payload.");
+        }
+
+        using (var cancelled = new RendererState(new CatalogRegistry()))
+        {
+            var stream = new DirectJsonStream(cancelled);
+            try
+            {
+                stream.Read("<a2ui-json>[{\"version\":", out _, cancellationToken: new CancellationToken(true));
+                throw new InvalidOperationException("A cancelled read succeeded.");
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+    }
+
     private static void CheckFluentBuilder()
     {
         var tree = new A2UI.Agent.Builder.V10.Basic.Card
@@ -569,6 +600,8 @@ internal static class AgentSmoke
 
     internal static void Run()
     {
+        DirectJsonStreamDifferential.Run();
+        CheckChunkedStreamingBoundaries();
         CheckFluentBuilder();
         CheckMacros();
         CheckSkillExport();
