@@ -97,6 +97,8 @@ foreach (var suite in new[] { "core", "agent" })
                 (_, MacroCases.Path) when id == "36_surface_lifecycle_delete_recreate_and_null_catalog_id" =>
                     "The case sends \"@catalogId\": null. The pinned message schema requires a string and Core rejects the null when it decodes the message, so the expander never sees it.",
                 _ when !scaling && path == MacroCases.Path => null,
+                (_, BuilderCases.Path) when id.EndsWith("_v1_0", StringComparison.Ordinal) => null,
+                (_, BuilderCases.Path) => "Legacy protocol is outside the profile.",
                 _ when suite == "agent" && ExpressCases.ExclusionReason(path, test) is { } expressReason => expressReason,
                 _ when !scaling && suite == "agent" && ExpressCases.IsExpress(path, test) => null,
                 _ when !scaling && AgentCases.Supports(path, test) => null,
@@ -145,6 +147,8 @@ foreach (var suite in new[] { "core", "agent" })
                         DataModelCases.Run(test);
                     else if (path == MacroCases.Path)
                         MacroCases.Run(test, document, assets);
+                    else if (path == BuilderCases.Path)
+                        BuilderCases.Run(test, assets);
                     else if (suite == "agent" && ExpressCases.IsExpress(path, test))
                         ExpressCases.Run(test, assets);
                     else if (suite == "agent")
