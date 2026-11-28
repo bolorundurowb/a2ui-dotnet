@@ -63,7 +63,7 @@ public sealed record RendererError(string Category, string Code, string Message)
     }
 
     /// <summary>Maps the rejection of a decoded message and reads the correlation identifiers from it.</summary>
-    /// <param name="message">The message that was rejected, such as by <see cref="SurfaceSession.Apply"/>.</param>
+    /// <param name="message">The message that was rejected, such as by <see cref="SurfaceSession.Apply(WireMessage, CancellationToken)"/>.</param>
     /// <param name="diagnostic">The rejection.</param>
     /// <returns>The error to report.</returns>
     public static RendererError FromRejectedMessage(WireMessage message, A2uiDiagnostic diagnostic)

@@ -254,7 +254,23 @@ public sealed class SurfaceSession : IDisposable
     /// <param name="cancellationToken">Cancels processing before the commit.</param>
     /// <returns>The rejection diagnostic, or null on success.</returns>
     /// <remarks>Subscriber exceptions propagate after the state commits. Reentrant writes are rejected.</remarks>
-    public A2uiDiagnostic? Apply(WireMessage message, CancellationToken cancellationToken = default)
+    public A2uiDiagnostic? Apply(WireMessage message, CancellationToken cancellationToken = default) =>
+        Apply(message, graphValidationOverride: null, cancellationToken);
+
+    /// <summary>Applies a surface operation using optional per-call graph rules.</summary>
+    /// <param name="message">A decoded agent-to-renderer surface message.</param>
+    /// <param name="graphValidationOverride">
+    /// Graph rules for this call, in place of the session configuration. When supplied, each allowance the value
+    /// omits defaults to strict. When <see langword="null"/>, the session rules apply.
+    /// </param>
+    /// <param name="cancellationToken">Cancels processing before the commit.</param>
+    /// <returns>The rejection diagnostic, or null on success.</returns>
+    /// <remarks>
+    /// Per-call rules affect only this call. Progressive leaf caching applies when the override is
+    /// <see cref="GraphValidationOptions.Progressive"/> or when no override is supplied and the session is progressive.
+    /// </remarks>
+    public A2uiDiagnostic? Apply(WireMessage message, GraphValidationOptions? graphValidationOverride,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -290,6 +306,7 @@ public sealed class SurfaceSession : IDisposable
         }
 
         ComponentGraph.LeafValidation? leafValidation = null;
+        var leafCacheStale = false;
         if (payload.TryGetProperty("components", out var updates))
         {
             var components = ((ImmutableDictionary<string, JsonElement>)snapshot!.Components).ToBuilder();
@@ -309,11 +326,16 @@ public sealed class SurfaceSession : IDisposable
                 components[componentId] = component;
             }
             snapshot = snapshot with { Components = components.ToImmutable() };
-            var progressive = _graphValidation == GraphValidationOptions.Progressive;
-            if ((!progressive || !_leafValidation.TryGetValue(id, out var previous) ||
+            var graphValidation = graphValidationOverride ?? _graphValidation;
+            var progressiveIncremental = graphValidationOverride is null
+                ? _graphValidation == GraphValidationOptions.Progressive
+                : graphValidationOverride == GraphValidationOptions.Progressive;
+            // A call that is not progressive does not refresh the cached edges, so a later progressive call must not reuse them.
+            leafCacheStale = !progressiveIncremental;
+            if ((!progressiveIncremental || !_leafValidation.TryGetValue(id, out var previous) ||
                     !previous.CanApply(snapshot, _catalogs, updatePaths, cancellationToken)) &&
-                ComponentGraph.Validate(snapshot, _catalogs, _graphValidation, kindPath + "/components",
-                    updatePaths, cancellationToken, progressive ? result => leafValidation = result : null) is { } graphError)
+                ComponentGraph.Validate(snapshot, _catalogs, graphValidation, kindPath + "/components",
+                    updatePaths, cancellationToken, progressiveIncremental ? result => leafValidation = result : null) is { } graphError)
                 return graphError;
         }
 
@@ -335,6 +357,8 @@ public sealed class SurfaceSession : IDisposable
             _surfaces[id] = snapshot!;
             if (leafValidation is not null)
                 _leafValidation[id] = leafValidation;
+            else if (leafCacheStale)
+                _leafValidation.Remove(id);
         }
 
         Notify(new(message.Kind, id, snapshot));
