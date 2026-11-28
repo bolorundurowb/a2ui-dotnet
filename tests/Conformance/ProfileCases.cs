@@ -22,8 +22,6 @@ internal static class ProfileCases
             ("excluded", "The optional typesafe builder is outside the first stable profile (#74)."),
         ("conformance/agent/streamed_answer.yaml", _) =>
             ("excluded", "The optional agent-renderer streamed answer is outside the first stable profile (#75)."),
-        ("conformance/core/message_processor_v1_0.yaml", _) when id.StartsWith("test_v10_call_validation_config_", StringComparison.Ordinal) =>
-            ("excluded", "The optional per-call validation configuration is outside the first stable profile (#76)."),
         ("conformance/agent/express/response_streaming.yaml", _) =>
             ("pending", "Incremental Express response streaming is tracked in #33."),
         (PromptGenerator, _) => ("pending", "Express prompt generation is tracked in #71."),

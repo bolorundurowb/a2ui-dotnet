@@ -131,7 +131,10 @@ internal static class CoreCases
             "test_batch_atomic_rollback_on_candidate_topology_cycle" or "test_v10_update_data_model_deletion" or
             "test_batch_multi_stage_lifecycle_pipeline" or "test_permissive_mode_allows_orphan_components" or
             "test_permissive_mode_allows_dangling_references" or "test_v10_permissive_incremental_streaming_out_of_order_before_root" or
-            "test_composition_constraints_preserved_on_partial_parent_update") => true,
+            "test_composition_constraints_preserved_on_partial_parent_update" or
+            "test_v10_call_validation_config_relaxes_strict_processor" or
+            "test_v10_call_validation_config_tightens_permissive_processor" or
+            "test_v10_call_validation_config_leaves_out_rules_as_strict") => true,
         ("conformance/core/agent_to_renderer.yaml", "test_v10_agent_to_renderer_schema_matches_specification") => true,
         ("conformance/core/common_types.yaml", "test_v10_common_types_schema_matches_specification") => true,
         ("conformance/core/reserved_keys.yaml", _) when id is not
@@ -387,7 +390,7 @@ internal static class CoreCases
         var registry = BuildRegistry(test, assets, repairMixedCatalogReference: true);
         using var session = new SurfaceSession(registry);
         foreach (var step in test.GetProperty("steps").EnumerateArray())
-            RunStep(session, step, validate: true);
+            RunStep(session, step, validate: true, defaultCallValidation: null);
 
         foreach (var surface in test.GetProperty("expect").GetProperty("surfaces").EnumerateObject())
         {
@@ -682,26 +685,28 @@ internal static class CoreCases
         var strict = test.TryGetProperty("strictMode", out var strictMode) && strictMode.GetBoolean();
         var validate = test.TryGetProperty("action", out var action) && action.ValueEquals("validate");
         var options = strict ? GraphValidationOptions.Strict : GraphValidationOptions.Progressive;
-        if (test.TryGetProperty("validationConfig", out var config))
-            options = new()
-            {
-                AllowMissingRoot = IsAllowed("allowMissingRoot"),
-                AllowDanglingReferences = IsAllowed("allowDanglingReferences"),
-                AllowOrphanComponents = IsAllowed("allowOrphanComponents")
-            };
+        GraphValidationOptions? defaultCallValidation = test.TryGetProperty("validationConfig", out var testConfig)
+            ? ParseCallValidation(testConfig)
+            : null;
         using var session = new SurfaceSession(registry, options);
-        bool IsAllowed(string flag) => config.TryGetProperty(flag, out var enabled) && enabled.GetBoolean();
         if (test.TryGetProperty("steps", out var steps))
         {
             var lastStep = steps.GetArrayLength() - 1;
             var index = 0;
             foreach (var step in steps.EnumerateArray())
-                RunStep(session, step, validate, index++ == lastStep && test.TryGetProperty("expectError", out var error)
+                RunStep(session, step, validate, defaultCallValidation, index++ == lastStep && test.TryGetProperty("expectError", out var error)
                     ? error : default);
             CheckState(session, test);
         }
         else
-            RunStep(session, test, validate);
+            RunStep(session, test, validate, defaultCallValidation);
+    }
+
+    private static GraphValidationOptions ParseCallValidation(JsonElement config)
+    {
+        bool Allowance(string flag) => config.TryGetProperty(flag, out var enabled) && enabled.GetBoolean();
+        return GraphValidationOptions.ForCall(
+            Allowance("allowMissingRoot"), Allowance("allowDanglingReferences"), Allowance("allowOrphanComponents"));
     }
 
     // The registry holds the pinned Basic Catalog under the aliases the fixtures use, plus any catalogs the case declares.
@@ -770,8 +775,12 @@ internal static class CoreCases
             error?.ToString() ?? "Catalog registration failed.");
     }
 
-    private static void RunStep(SurfaceSession session, JsonElement step, bool validate, JsonElement error = default)
+    private static void RunStep(SurfaceSession session, JsonElement step, bool validate,
+        GraphValidationOptions? defaultCallValidation, JsonElement error = default)
     {
+        var callValidation = step.TryGetProperty("validationConfig", out var stepConfig)
+            ? ParseCallValidation(stepConfig)
+            : defaultCallValidation;
         var messages = step.TryGetProperty("messages", out var batch) ? batch : step.GetProperty("payload");
         if (messages.ValueKind == JsonValueKind.Object)
             messages = messages.GetProperty("messages");
@@ -789,7 +798,7 @@ internal static class CoreCases
             session.Changed += Observe;
             try
             {
-                diagnostic = session.Apply(message);
+                diagnostic = callValidation is null ? session.Apply(message) : session.Apply(message, callValidation);
             }
             finally
             {
@@ -824,6 +833,12 @@ internal static class CoreCases
             if (error.ValueKind == JsonValueKind.String)
                 Require(diagnostic?.Message.Contains(error.GetString()!, StringComparison.OrdinalIgnoreCase) == true,
                     diagnostic?.ToString() ?? "Expected rejection.");
+            else if (error.ValueKind == JsonValueKind.Object && error.TryGetProperty("message", out var messageOnly) &&
+                     !error.TryGetProperty("category", out _))
+            {
+                Require(diagnostic?.Message.Contains(messageOnly.GetString()!, StringComparison.OrdinalIgnoreCase) == true,
+                    diagnostic?.ToString() ?? "Expected rejection.");
+            }
             else
             {
                 var expectedCategory = error.GetProperty("category").GetString();

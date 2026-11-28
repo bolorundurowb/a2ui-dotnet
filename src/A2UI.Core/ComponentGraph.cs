@@ -22,6 +22,23 @@ public sealed record GraphValidationOptions
         AllowDanglingReferences = true,
         AllowOrphanComponents = true
     };
+
+    /// <summary>
+    /// Builds graph rules for one surface operation. Omitted allowances default to strict rejection.
+    /// </summary>
+    /// <param name="allowMissingRoot">Whether updates may commit before the root component arrives.</param>
+    /// <param name="allowDanglingReferences">Whether child references may point at components not yet present.</param>
+    /// <param name="allowOrphanComponents">Whether components unreachable from the root may coexist with the tree.</param>
+    public static GraphValidationOptions ForCall(
+        bool allowMissingRoot = false,
+        bool allowDanglingReferences = false,
+        bool allowOrphanComponents = false) =>
+        new()
+        {
+            AllowMissingRoot = allowMissingRoot,
+            AllowDanglingReferences = allowDanglingReferences,
+            AllowOrphanComponents = allowOrphanComponents
+        };
 }
 
 internal static class ComponentGraph
