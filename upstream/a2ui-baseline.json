@@ -48,6 +48,11 @@
       "checksum": "679b0a1da4f678f369f06ea611469b5f8e367154"
     },
     {
+      "path": "blueprints/features/typesafe_builder_api.blueprint.md",
+      "type": "blob",
+      "checksum": "8e3a54c8a906a86a8f19da228a211da3a85c7f37"
+    },
+    {
       "path": "blueprints/modules/a2ui_framework_adapter.blueprint.md",
       "type": "blob",
       "checksum": "d859a5e23766284ea8d277ade2460ed20aee2eb7"
