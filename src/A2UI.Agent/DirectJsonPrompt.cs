@@ -6,7 +6,7 @@ using A2UI.Core;
 namespace A2UI.Agent;
 
 /// <summary>A Direct JSON prompt and its corresponding monolithic skill.</summary>
-public sealed class DirectJsonPrompt
+public sealed class DirectJsonPrompt : IAgentPrompt
 {
     private static readonly JsonSerializerOptions Options = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private readonly string _text;

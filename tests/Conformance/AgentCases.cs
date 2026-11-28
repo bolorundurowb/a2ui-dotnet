@@ -10,9 +10,9 @@ internal static class AgentCases
         path == "conformance/agent/direct_json/response_streaming.yaml" &&
             !test.GetProperty("args").GetRawText().Contains("catalog_v0_", StringComparison.Ordinal) ||
         path == "conformance/agent/request_processor.yaml" &&
-            test.GetProperty("args").TryGetProperty("format", out var format) && format.ValueEquals("direct_json") &&
-            !test.GetProperty("args").TryGetProperty("format_override", out _) &&
             !test.GetProperty("name").GetString()!.Contains("v0_9", StringComparison.Ordinal) ||
+        path == "conformance/agent/express/prompt_generator.yaml" ||
+        path == "conformance/agent/skill.yaml" && test.GetProperty("name").GetString()!.StartsWith("test_express_", StringComparison.Ordinal) ||
         path == "conformance/agent/direct_json/prompt_generator.yaml" ||
         path == "conformance/agent/skill.yaml" && test.GetProperty("action").ValueEquals("export_to_directory") ||
         path == "conformance/agent/skill.yaml" && test.GetProperty("name").GetString()!.StartsWith("test_direct_json_", StringComparison.Ordinal) ||
@@ -87,6 +87,11 @@ internal static class AgentCases
         if (test.GetProperty("action").GetString() is "generate_prompt_snippet" or "monolithic_skill_equals_prompt_snippet")
         {
             CheckPrompt(test, assets);
+            return;
+        }
+        if (test.GetProperty("action").GetString() is "from_format" or "core_syntax" or "from_catalog" or "skill_set")
+        {
+            CheckGeneratedSkill(test, assets);
             return;
         }
         if (test.GetProperty("action").ValueEquals("renderer_state_turns"))
@@ -200,6 +205,12 @@ internal static class AgentCases
             Require(source.TryGetDefinition(id, out var supplied), "Missing provided catalog.");
             bytes = System.Text.Encoding.UTF8.GetBytes(supplied.GetRawText());
         }
+        else if (item.GetProperty("catalog").GetString()!.EndsWith("agent_functions_catalog_v1_0.json", StringComparison.Ordinal))
+        {
+            var doc = System.Text.Json.Nodes.JsonNode.Parse(bytes)!;
+            doc["$defs"]!["anyComponent"] = false;
+            bytes = System.Text.Encoding.UTF8.GetBytes(doc.ToJsonString());
+        }
         Require(registry.TryRegister(bytes, components, functions, out var error),
             error?.ToString() ?? "Registration failed.");
     }
@@ -252,9 +263,13 @@ internal static class AgentCases
         var examples = args.TryGetProperty("examples", out var list) ? list.EnumerateArray().Select(e =>
             File.ReadAllText(Path.Combine(assets, "conformance", e.GetString()!))).ToArray() : null;
         args.TryGetProperty("renderer_capabilities", out var caps);
+        var generatorFormat = args.TryGetProperty("format", out var configuredFormat)
+            ? ReadInferenceFormat(configuredFormat) : RequestProcessor.DefaultFormat;
+        InferenceFormatKind? formatOverride = args.TryGetProperty("format_override", out var overrideFormat)
+            ? ReadInferenceFormat(overrideFormat) : null;
         var issue = test.GetProperty("action").ValueEquals("create_format")
-            ? RequestProcessor.Fixed(host, out var processor, examples)
-            : RequestProcessor.Negotiate(host, caps, false, out processor, examples);
+            ? RequestProcessor.Fixed(host, out var processor, examples, generatorFormat, formatOverride)
+            : RequestProcessor.Negotiate(host, caps, false, out processor, examples, generatorFormat, formatOverride);
         if (test.TryGetProperty("expect_error", out var error))
         {
             Require(error.GetProperty("category").ValueEquals(issue?.Code), issue?.ToString() ?? "Expected error.");
@@ -294,35 +309,64 @@ internal static class AgentCases
             }
         }
         if (test.TryGetProperty("then_parse", out var parse))
+            CheckParse(processor!, parse, state);
+    }
+
+    private static void CheckParse(RequestProcessor processor, JsonElement parse, RendererState state)
+    {
+        var input = parse.GetProperty("input").GetString()!;
+        A2uiDiagnostic? diagnostic;
+        if (processor.Format == InferenceFormatKind.Express)
         {
-            var diagnostic = DirectJson.ParseResponse(parse.GetProperty("input").GetString()!, state, out var parts, out var turn);
-            using var transaction = turn;
-            if (parse.TryGetProperty("expect_error", out var failure))
-                Require(failure.GetProperty("category").ValueEquals(diagnostic?.Code), "Expected parse failure.");
+            diagnostic = Express.ParseResponse(input, state, out var expressParts, out var expressTurn);
+            using var expressTransaction = expressTurn;
+            if (parse.TryGetProperty("expect_error", out var expressFailure))
+                Require(expressFailure.GetProperty("category").ValueEquals(diagnostic?.Code), "Expected parse failure.");
             else
             {
                 Require(diagnostic is null, diagnostic?.ToString() ?? "Parse failed.");
                 var wanted = parse.GetProperty("expect");
-                Require(parts.Count == wanted.GetArrayLength(), "Part count differs.");
-                for (var i = 0; i < parts.Count; i++)
+                Require(expressParts.Count == wanted.GetArrayLength(), "Part count differs.");
+                for (var i = 0; i < expressParts.Count; i++)
                     if (wanted[i].TryGetProperty("text", out var text))
-                        Require(text.ValueEquals(parts[i].Text), "Text differs.");
+                        Require(text.ValueEquals(expressParts[i].Text), "Text differs.");
                     else
                         Require(System.Text.Json.Nodes.JsonNode.DeepEquals(
-                            System.Text.Json.Nodes.JsonNode.Parse(DirectJson.Decompile(parts[i].Messages!)),
+                            System.Text.Json.Nodes.JsonNode.Parse(DirectJson.Decompile(expressParts[i].Messages!)),
                             System.Text.Json.Nodes.JsonNode.Parse(wanted[i].GetProperty("a2ui").GetRawText())), "Payload differs.");
             }
+            return;
+        }
+
+        diagnostic = DirectJson.ParseResponse(input, state, out var parts, out var turn);
+        using var transaction = turn;
+        if (parse.TryGetProperty("expect_error", out var failure))
+            Require(failure.GetProperty("category").ValueEquals(diagnostic?.Code), "Expected parse failure.");
+        else
+        {
+            Require(diagnostic is null, diagnostic?.ToString() ?? "Parse failed.");
+            var wanted = parse.GetProperty("expect");
+            Require(parts.Count == wanted.GetArrayLength(), "Part count differs.");
+            for (var i = 0; i < parts.Count; i++)
+                if (wanted[i].TryGetProperty("text", out var text))
+                    Require(text.ValueEquals(parts[i].Text), "Text differs.");
+                else
+                    Require(System.Text.Json.Nodes.JsonNode.DeepEquals(
+                        System.Text.Json.Nodes.JsonNode.Parse(DirectJson.Decompile(parts[i].Messages!)),
+                        System.Text.Json.Nodes.JsonNode.Parse(wanted[i].GetProperty("a2ui").GetRawText())), "Payload differs.");
         }
     }
 
     private static void CheckPrompt(JsonElement test, string assets)
     {
         var args = test.GetProperty("args");
+        var express = args.TryGetProperty("format", out var format) && format.ValueEquals("express");
         var registry = new CatalogRegistry(false);
-        foreach (var item in args.GetProperty("catalogs").EnumerateArray())
+        if (args.TryGetProperty("catalogs", out var catalogList))
+        foreach (var item in catalogList.EnumerateArray())
         {
             if (item.ValueKind == JsonValueKind.String)
-                Require(registry.TryRegister(File.ReadAllBytes(Path.Combine(assets, item.GetString()!)), out var problem),
+                Require(registry.TryRegister(LoadCatalogBytes(item.GetString()!, assets), out var problem),
                     problem?.ToString() ?? "Catalog registration failed.");
             else Register(registry, item, assets);
         }
@@ -330,13 +374,35 @@ internal static class AgentCases
             File.ReadAllText(Path.Combine(assets, "conformance", e.GetString()!))).ToArray() : null;
         var allowed = args.TryGetProperty("allowed_messages", out var kinds)
             ? kinds.EnumerateArray().Select(e => e.GetString()!).ToArray() : null;
-        var issue = DirectJsonPrompt.Create(registry, out var prompt, examples, allowed);
+        A2uiDiagnostic? issue;
+        IAgentPrompt? prompt;
+        if (express)
+        {
+            issue = ExpressPrompt.Create(registry, out var expressPrompt, examples, allowed);
+            prompt = expressPrompt;
+        }
+        else
+        {
+            issue = DirectJsonPrompt.Create(registry, out var directPrompt, examples, allowed);
+            prompt = directPrompt;
+        }
         if (test.TryGetProperty("expect_error", out var error))
         {
             Require(error.GetProperty("category").ValueEquals(issue?.Code), "Unexpected prompt diagnostic.");
             return;
         }
         Require(prompt is not null && issue is null, issue?.ToString() ?? "Prompt generation failed.");
+        if (test.TryGetProperty("expect_callable_functions", out var callable))
+        {
+            var expected = callable.EnumerateArray().Select(item => item.GetString()!).Order(StringComparer.Ordinal).ToArray();
+            var actual = CatalogInference.AgentCallableFunctions(registry).Order(StringComparer.Ordinal).ToArray();
+            Require(actual.SequenceEqual(expected), "Callable function names differ.");
+        }
+        foreach (var group in new[] { "expect_contains", "expect_absent" })
+            if (test.TryGetProperty(group, out var fragments))
+                foreach (var fragment in fragments.EnumerateArray())
+                    Require(prompt!.Text.Contains(fragment.GetString()!, StringComparison.Ordinal) ==
+                        (group == "expect_contains"), $"Unexpected prompt content for {fragment}.");
         if (test.TryGetProperty("expect_file", out var file))
         {
             var expected = File.ReadAllText(Path.Combine(assets, "conformance", file.GetString()!)).ReplaceLineEndings("\n").Trim();
@@ -345,14 +411,83 @@ internal static class AgentCases
             while (i < Math.Min(expected.Length, actual.Length) && expected[i] == actual[i]) i++;
             Require(i == expected.Length && i == actual.Length, $"Prompt differs at {i}: expected {expected.Substring(i, Math.Min(45, expected.Length - i))}, got {actual.Substring(i, Math.Min(45, actual.Length - i))}.");
         }
-        if (test.TryGetProperty("expect_contains", out var fragments))
-            foreach (var fragment in fragments.EnumerateArray())
-                Require(prompt!.Text.Contains(fragment.GetString()!, StringComparison.Ordinal), "Example order differs.");
         if (test.TryGetProperty("expect_deterministic", out _))
-            Require(DirectJsonPrompt.Create(registry, out var again, examples, allowed) is null &&
-                again!.Text == prompt!.Text, "Prompt differs between calls.");
+        {
+            if (express)
+                Require(ExpressPrompt.Create(registry, out var again, examples, allowed) is null &&
+                    again!.Text == prompt!.Text, "Prompt differs between calls.");
+            else
+                Require(DirectJsonPrompt.Create(registry, out var again, examples, allowed) is null &&
+                    again!.Text == prompt!.Text, "Prompt differs between calls.");
+        }
         if (test.GetProperty("action").ValueEquals("monolithic_skill_equals_prompt_snippet"))
             Require(prompt!.ToSkill().Split("---\n", 3)[2].Trim() == prompt.Text.Trim(), "Skill body differs.");
+    }
+
+    private static void CheckGeneratedSkill(JsonElement test, string assets)
+    {
+        var args = test.GetProperty("args");
+        var format = ReadInferenceFormat(args.GetProperty("format"));
+        var registry = new CatalogRegistry(false);
+        Require(registry.TryRegister(LoadCatalogBytes(args.GetProperty("catalog").GetString()!, assets), out var load),
+            load?.ToString() ?? "Catalog registration failed.");
+        SkillFile skill;
+        var action = test.GetProperty("action").GetString();
+        if (action == "from_format")
+        {
+            var name = args.GetProperty("name").GetString()!;
+            skill = AgentSkillGenerator.MonolithicSkill(format, registry, name);
+            CompareSkillFile(skill, test.GetProperty("expected_file").GetString()!, assets);
+            return;
+        }
+        if (action == "core_syntax")
+        {
+            var name = args.GetProperty("name").GetString()!;
+            skill = AgentSkillGenerator.CoreSkill(format, registry, name);
+            CompareSkillFile(skill, test.GetProperty("expected_file").GetString()!, assets);
+            return;
+        }
+        if (action == "from_catalog")
+        {
+            skill = AgentSkillGenerator.CatalogSkill(format, registry);
+            CompareSkillFile(skill, test.GetProperty("expected_file").GetString()!, assets);
+            return;
+        }
+
+        var skills = AgentSkillGenerator.SkillSet(format, registry);
+        foreach (var expected in test.GetProperty("expected_skills").EnumerateArray())
+            Require(skills.Any(item => item.FileName == expected.GetString()), $"Missing skill {expected}.");
+        foreach (var expected in test.GetProperty("expected_skill_files").EnumerateObject())
+            CompareSkillFile(skills.Single(s => s.FileName == expected.Name), expected.Value.GetString()!, assets);
+    }
+
+    private static void CompareSkillFile(SkillFile skill, string relativePath, string assets)
+    {
+        var path = relativePath.StartsWith("conformance/", StringComparison.Ordinal)
+            ? Path.Combine(assets, relativePath)
+            : Path.Combine(assets, "conformance", relativePath);
+        var expected = File.ReadAllText(path).ReplaceLineEndings("\n");
+        var actual = skill.Content.ReplaceLineEndings("\n");
+        Require(actual == expected, $"Skill {skill.FileName} differs from {relativePath}.");
+    }
+
+    private static InferenceFormatKind ReadInferenceFormat(JsonElement format) =>
+        format.ValueEquals("express") ? InferenceFormatKind.Express : InferenceFormatKind.DirectJson;
+
+    private static byte[] LoadCatalogBytes(string relativePath, string assets)
+    {
+        var path = relativePath.StartsWith("catalogs/", StringComparison.Ordinal)
+            ? Path.Combine(assets, relativePath)
+            : Path.Combine(assets, "conformance", relativePath);
+        var bytes = File.ReadAllBytes(path);
+        if (relativePath.EndsWith("agent_functions_catalog_v1_0.json", StringComparison.Ordinal))
+        {
+            var doc = System.Text.Json.Nodes.JsonNode.Parse(bytes)!;
+            doc["$defs"]!["anyComponent"] = false;
+            bytes = System.Text.Encoding.UTF8.GetBytes(doc.ToJsonString());
+        }
+
+        return bytes;
     }
 
     /// <summary>Registers the catalogs a compiler case names in <c>args.catalog</c> or <c>args.catalogs</c>.</summary>
@@ -366,7 +501,7 @@ internal static class AgentCases
             var bytes = entry.ValueKind == JsonValueKind.String
                 ? File.ReadAllBytes(Path.Combine(assets, "conformance", entry.GetString()!))
                 : System.Text.Encoding.UTF8.GetBytes(entry.GetRawText());
-            if (entry.ValueKind == JsonValueKind.String && entry.ValueEquals("test_data/catalogs/agent_functions_catalog_v1_0.json"))
+            if (entry.ValueKind == JsonValueKind.String && entry.GetString()!.EndsWith("agent_functions_catalog_v1_0.json", StringComparison.Ordinal))
             {
                 // The empty component set omits the required union in this pinned fixture.
                 var doc = System.Text.Json.Nodes.JsonNode.Parse(bytes)!;
