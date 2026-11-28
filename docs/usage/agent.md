@@ -1,6 +1,6 @@
 # Agent quickstart
 
-Start with an `A2UI.Agent` console consumer using the [local SDK packages](README.md#use-the-local-packages). This example negotiates the Basic Catalog, sends a deterministic first turn, then parses a scripted Direct JSON response across arbitrary chunk boundaries for the second turn. The renderer is an in-process Core session so the example runs without model credentials.
+Start with an `A2UI.Agent` console consumer using the [local SDK packages](README.md#use-the-local-packages). This example negotiates the Basic Catalog, sends a deterministic first turn, then parses a scripted Direct JSON response across arbitrary chunk boundaries for the second turn. `RequestProcessor` defaults to Express for prompts and response parsing; this sample still compiles Direct JSON explicitly for the opening turn. The renderer is an in-process Core session so the example runs without model credentials.
 
 ```csharp
 using A2UI.Agent;

@@ -1,0 +1,5 @@
+# Express prompts
+
+Build instructions with `ExpressPrompt.Create` on the same request-local `CatalogRegistry` used to compile responses. Supply examples as ordered unwrapped JSON message batches. Invalid examples return a diagnostic. The optional message allowlist filters the advertised envelopes and applies to the examples. `AgentSkillGenerator` can emit monolithic, core syntax and per-catalog skills that match the Express prompt snippet. `RequestProcessor` defaults to Express for prompts, example rendering and response parsing unless `formatOverride` selects Direct JSON.
+
+At revision `d63fd4306da7c3ffb0c8d2b5d5ef5d4507605dbe`, the non-scaffold Basic Catalog JSON examples under `catalogs/basic/v1/examples` (36 files) all compiled and were accepted as prompt examples. On .NET 8 the Basic prompt was 23,150 UTF-8 bytes without examples. Adding the pinned VegaChart catalogue increased it to 24,887 bytes. These counts measure acceptance on the fixed corpus. Provider response quality and tokenizer-specific context sizes require a model evaluation.
