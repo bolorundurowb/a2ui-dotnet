@@ -16,5 +16,7 @@
   <ItemGroup>
     <Compile Include="../PackageSmoke/CoreSmoke.cs" Link="CoreSmoke.cs" />
     <Compile Include="../PackageSmoke/AgentSmoke.cs" Link="AgentSmoke.cs" />
+    <Compile Include="../PackageSmoke/DirectJsonStreamReference.cs" Link="DirectJsonStreamReference.cs" />
+    <Compile Include="../PackageSmoke/DirectJsonStreamDifferential.cs" Link="DirectJsonStreamDifferential.cs" />
   </ItemGroup>
 </Project>
