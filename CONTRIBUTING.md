@@ -28,6 +28,17 @@ The smoke script packs both SDKs in Release into a fresh local feed. It checks t
 
 The package job also compiles and runs the C# examples extracted directly from the [SDK usage guide](docs/usage/README.md). Each example restores only from the temporary package feed. Keep the three examples self-contained when updating the guide.
 
+The deployment job publishes and runs clean Windows x64 consumers on .NET 8 and .NET 10. Each run restores Core and Agent in separate consumers from a fresh local feed. The Agent consumer obtains Core as a transitive dependency. Publish analysis roots the SDK assemblies and treats warnings as errors. Native AOT requires the Visual Studio C++ toolchain and Windows SDK.
+
+```powershell
+foreach ($framework in 'net8.0', 'net10.0') {
+    ./scripts/Test-SdkDeployment.ps1 -Framework $framework -Mode trimmed
+    ./scripts/Test-SdkDeployment.ps1 -Framework $framework -Mode aot
+}
+```
+
+The deployment outputs are under `artifacts/deployment-smoke/`. Use `-RuntimePackSource` to supply a local NuGet feed containing the required .NET publish packs for an offline run.
+
 To replay the cross-language appointment flow against clean SDK packages,
 install the pinned Python peers and run `./scripts/Test-SdkPackages.ps1 -InteropPython python`.
 See the [interoperability guide](tests/Interop/README.md) for setup and transcript details.

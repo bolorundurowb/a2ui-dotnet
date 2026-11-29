@@ -13,5 +13,7 @@ if (RuntimeFeature.IsDynamicCodeSupported != expectedDynamicCode)
 }
 
 CoreSmoke.Run();
+#if AGENT_PACKAGE
 AgentSmoke.Run();
+#endif
 Console.WriteLine($"Deployment smoke test passed in {args[0]} mode.");
