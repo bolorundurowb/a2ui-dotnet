@@ -1,5 +1,7 @@
 using A2UI.Core;
 
+using System.Text.Json;
+
 namespace A2UI.Agent;
 
 /// <summary>Mirrors committed renderer state across ordered turns. Callers serialize access.</summary>
@@ -47,7 +49,8 @@ public sealed class RendererState : IDisposable
         => Prepare(messages, out turn, null, true, cancellationToken);
 
     internal A2uiDiagnostic? Prepare(IEnumerable<WireMessage> messages, out RendererTurn? turn,
-        IEnumerable<string>? affected, bool final, CancellationToken cancellationToken)
+        IEnumerable<string>? affected, bool final, CancellationToken cancellationToken,
+        IReadOnlyList<(string SurfaceId, string ComponentId, JsonElement Original)>? superseded = null)
     {
         ArgumentNullException.ThrowIfNull(messages);
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -59,6 +62,9 @@ public sealed class RendererState : IDisposable
         {
             var ordered = new List<WireMessage>();
             var touched = new HashSet<string>(StringComparer.Ordinal);
+            if (superseded is not null)
+                foreach (var (surfaceId, componentId, original) in superseded)
+                    candidate.RestoreComponent(surfaceId, componentId, original);
             foreach (var message in messages)
             {
                 cancellationToken.ThrowIfCancellationRequested();

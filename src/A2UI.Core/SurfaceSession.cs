@@ -121,6 +121,19 @@ public sealed class SurfaceSession : IDisposable
         return copy;
     }
 
+    // Express can emit a provisional component before the model supplies its explicit ID.
+    internal void RestoreComponent(string surfaceId, string componentId, JsonElement original)
+    {
+        if (!_surfaces.TryGetValue(surfaceId, out var surface))
+            return;
+        var components = (ImmutableDictionary<string, JsonElement>)surface.Components;
+        components = original.ValueKind == JsonValueKind.Undefined
+            ? components.Remove(componentId)
+            : components.SetItem(componentId, original);
+        _surfaces[surfaceId] = surface with { Components = components };
+        _leafValidation.Remove(surfaceId);
+    }
+
     /// <summary>Checks the current component tree at the end of a progressive batch.</summary>
     /// <param name="surfaceId">The surface to check. Deleted surfaces have no tree to check.</param>
     /// <param name="cancellationToken">Cancels graph traversal.</param>

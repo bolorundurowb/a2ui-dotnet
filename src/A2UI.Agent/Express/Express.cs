@@ -158,7 +158,7 @@ public static class Express
         return issue is null ? null : issue with { Code = "ValidationError" };
     }
 
-    private static List<(string Id, JsonElement Definition)> ActiveCatalogs(CatalogRegistry catalogs)
+    internal static List<(string Id, JsonElement Definition)> ActiveCatalogs(CatalogRegistry catalogs)
     {
         var active = new List<(string, JsonElement)>();
         foreach (var id in catalogs.CatalogIds)

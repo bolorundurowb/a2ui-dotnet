@@ -6,9 +6,10 @@ using A2UI.Core;
 namespace A2UI.Agent;
 
 /// <summary>A failure while compiling or decompiling Express. <see cref="Code"/> is the diagnostic code to report.</summary>
-internal sealed class ExpressException(string code, string message) : Exception(message)
+internal sealed class ExpressException(string code, string message, bool unresolved = false) : Exception(message)
 {
     internal string Code { get; } = code;
+    internal bool Unresolved { get; } = unresolved;
 
     internal static ExpressException Parse(string message) => new("ParseError", message);
 

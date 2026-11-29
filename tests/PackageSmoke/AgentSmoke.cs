@@ -502,6 +502,34 @@ internal static class AgentSmoke
             throw new InvalidOperationException("Express compiled without any catalog.");
         if (Express.Compile("root = Text(\"Hi\"", catalogs, out _)?.Code != "ParseError")
             throw new InvalidOperationException("Express accepted an unclosed call.");
+
+        var legacyError = RequestProcessor.Negotiate(registered: catalogs,
+            capabilities: catalogs.CreateRendererCapabilities().Value, acceptInline: false, processor: out var legacy);
+        if (legacyError is not null || legacy?.Format != InferenceFormat.DirectJson)
+            throw new InvalidOperationException(legacyError?.ToString() ?? "The existing negotiation overload changed format.");
+
+        var promptError = RequestProcessor.Fixed(catalogs, InferenceFormat.Express, out var processor,
+            [DirectJson.Decompile(messages)]);
+        if (promptError is not null || processor?.ExpressPrompt is not { } prompt ||
+            !processor.PromptText.Contains("Type here", StringComparison.Ordinal) ||
+            !prompt.ToSkillFile().Content.TrimEnd().EndsWith(processor.PromptText, StringComparison.Ordinal))
+            throw new InvalidOperationException(promptError?.ToString() ?? "The packaged Express prompt lost its example.");
+
+        using var boundState = processor.CreateSession();
+        var boundError = processor.ParseResponse(block, boundState, out var boundParts, out var boundCandidate, wrapped: false);
+        using var boundTurn = boundCandidate;
+        if (boundError is not null || boundTurn is null || boundParts.Single().Messages?.Single().Kind != "createSurface")
+            throw new InvalidOperationException(boundError?.ToString() ?? "The Express request did not parse its selected format.");
+
+        using var streamState = processor.CreateSession();
+        var stream = new ExpressStream(streamState, progressiveKeys: []);
+        var streamError = stream.Read("Before<a2ui>\nsurface(\"form\")\nroot = Text(\"Hi\")\n", out var streamParts);
+        if (streamError is not null || streamParts.Count != 2 || streamParts[0].Text != "Before" ||
+            streamParts[1].Messages?.Single().Kind != "createSurface" || !streamState.TryGetSurface("form", out _))
+            throw new InvalidOperationException(streamError?.ToString() ?? "The Express stream did not emit early in order.");
+        streamError = stream.Read("</a2ui>", out var tail, final: true);
+        if (streamError is not null || tail.Count != 0)
+            throw new InvalidOperationException(streamError?.ToString() ?? "The Express stream repeated its final output.");
     }
 
     private static void CheckHostPolicies()

@@ -86,4 +86,10 @@ Task DeliverAsync(WireMessage message)
 - A stream can return an accepted prefix alongside a terminal diagnostic. Deliver the prefix in order, handle the failure and settle the conversation according to your reconnect policy. Await delivery before reading the next chunk. For example, the [SSE sample](../../samples/AspNetCoreSse/README.md) discards interrupted sessions and starts with fresh IDs.
 - Use `RequestProcessor.CreateMessageProcessor` to route returned actions, errors and RPC. The application authenticates the owner, validates submitted values for its business operations, and configures its provider, timeouts, transport and durable state.
 
+## Use Express
+
+Select `InferenceFormat.Express` when creating a fixed or negotiated request. Send `request.PromptText` to the model. Use `request.ExpressPrompt` to create a complete skill or separate syntax and catalogue skills. Pass wire-format example batches at request creation to validate them against the selected catalogues and render them as Express in the prompt.
+
+For a complete response, call `request.ParseResponse` with a mirror from `request.CreateSession()` and commit and acknowledge the returned turn as above. For incremental output, use `new ExpressStream(mirror)` and deliver the parts in order before reading another chunk. Pass `progressiveKeys: []` to emit only completed values. With progressive text enabled, a later explicit component ID can leave a provisional value on the renderer even after the Agent mirror replaces it. Supply the ID before the partial text to avoid that difference.
+
 See the [compatibility matrix](../compatibility.md#required-stable-coverage) for Direct JSON, Express batch, Express streaming and macros.

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <EmbeddedResource Include="Upstream/Workflow.txt" />
+    <EmbeddedResource Include="Upstream/Workflow.txt;Upstream/ExpressRules.txt" />
     <None Update="Upstream/LICENSE;Upstream/NOTICE.md" Pack="true" PackagePath="licenses/" />
     <ProjectReference Include="..\A2UI.Core\A2UI.Core.csproj" />
   </ItemGroup>
