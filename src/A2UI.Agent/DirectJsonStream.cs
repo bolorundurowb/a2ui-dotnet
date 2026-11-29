@@ -31,6 +31,10 @@ public sealed class DirectJsonStream
     private readonly StringBuilder _body = new();
     private readonly HashSet<string> _surfaces = new(StringComparer.Ordinal);
     private readonly List<string> _emitted = [];
+    private int _stableCount;
+    private int _stableEnd;
+    private ComponentStreamPreview? _componentPreview;
+    private DataStreamPreview? _dataPreview;
 
     /// <summary>Creates a stream against an existing peer mirror.</summary>
     /// <param name="state">The mirror used across turns.</param>
@@ -197,16 +201,51 @@ public sealed class DirectJsonStream
         A2uiDiagnostic? Flush(bool closed)
         {
             if (_skipping) return null;
-            var raw = DirectJson.Clean(_body.ToString());
+            if (_componentPreview is not null && ReadComponents(closed))
+                return null;
+            if (_dataPreview is not null && ReadData(closed))
+                return null;
+            var offset = closed ? 0 : _stableEnd;
+            var stableCount = closed ? 0 : _stableCount;
+            var source = _body.ToString(offset, _body.Length - offset);
+            var content = source.AsSpan().TrimStart(offset == 0 ? null : " \t\r\n");
+            var rawStart = offset + source.Length - content.Length;
+            string raw;
+            if (!closed && offset != 0)
+            {
+                // A checked array prefix ends exactly at an object boundary.
+                if (content.IsEmpty || content[0] != ',') return null;
+                raw = DirectJson.Clean(string.Concat("[", content[1..]));
+            }
+            else
+                raw = DirectJson.Clean(source);
             if (raw.Length == 0 && !closed) return null;
+            if (!closed && _stableCount == _emitted.Count && raw.StartsWith('[') &&
+                !content.IsEmpty && content[0] == (offset == 0 ? '[' : ','))
+            {
+                _componentPreview = ComponentStreamPreview.TryStart(raw, rawStart);
+                if (_componentPreview is not null && ReadComponents(false))
+                    return null;
+                _dataPreview = DataStreamPreview.TryStart(raw, rawStart);
+                if (_dataPreview is not null && ReadData(false))
+                    return null;
+            }
             var candidates = new List<WireMessage>();
-            var diagnostic = closed ? DecodeAll(raw, candidates) : Preview(raw, candidates);
+            var completeEnd = 0;
+            var completeCount = 0;
+            var diagnostic = closed ? DecodeAll(raw, candidates) : Preview(raw, candidates, out completeEnd, out completeCount);
+            if (!closed && diagnostic is null && raw.StartsWith('[') && completeEnd > 0 &&
+                !content.IsEmpty && content[0] == (offset == 0 ? '[' : ','))
+            {
+                _stableEnd = rawStart + completeEnd;
+                _stableCount += completeCount;
+            }
             if (closed && diagnostic is not null && !_recover)
-                Preview(raw, candidates, heal: false);
+                Preview(raw, candidates, out _, out _, heal: false);
 
             var delta = new List<WireMessage>();
             for (var n = 0; n < candidates.Count; n++)
-                if (n >= _emitted.Count || candidates[n].Envelope.GetRawText() != _emitted[n])
+                if (stableCount + n >= _emitted.Count || candidates[n].Envelope.GetRawText() != _emitted[stableCount + n])
                     delta.Add(candidates[n]);
             if (delta.Count == 0 && (diagnostic is not null || !closed))
                 return diagnostic is null ? null : Reject(diagnostic);
@@ -247,10 +286,42 @@ public sealed class DirectJsonStream
             if (delta.Count != 0)
             {
                 output.Add(new(Messages: delta.AsReadOnly()));
-                _emitted.Clear();
+                _emitted.RemoveRange(stableCount, _emitted.Count - stableCount);
                 _emitted.AddRange(candidates.Select(m => m.Envelope.GetRawText()));
             }
             return diagnostic is null ? null : Reject(diagnostic);
+        }
+
+        bool ReadComponents(bool closed)
+        {
+            var preview = _componentPreview!;
+            var prior = preview.Published;
+            if (!closed && preview.Advance(_body, _state, _surfaces))
+            {
+                if (preview.Published is { } current && !ReferenceEquals(prior, current))
+                    output.Add(new(Messages: current));
+                return true;
+            }
+            if (prior is not null)
+                _emitted.Add(prior[0].Envelope.GetRawText());
+            _componentPreview = null;
+            return false;
+        }
+
+        bool ReadData(bool closed)
+        {
+            var preview = _dataPreview!;
+            var prior = preview.Published;
+            if (!closed && preview.Advance(_body, _state, _surfaces, ParseDataPreview))
+            {
+                if (preview.Published is { } current && !ReferenceEquals(prior, current))
+                    output.Add(new(Messages: current));
+                return true;
+            }
+            if (prior is not null)
+                _emitted.Add(prior[0].Envelope.GetRawText());
+            _dataPreview = null;
+            return false;
         }
 
         bool FailsBeforeGraphValidation(List<WireMessage> delta, bool validateGraph)
@@ -279,6 +350,9 @@ public sealed class DirectJsonStream
         _body.Clear();
         _surfaces.Clear();
         _emitted.Clear();
+        _stableCount = _stableEnd = 0;
+        _componentPreview = null;
+        _dataPreview = null;
         _inString = _escaped = _skipping = false;
         _possibleClose = -1;
     }
@@ -288,6 +362,12 @@ public sealed class DirectJsonStream
         var error = DirectJson.Decode(raw, out var messages);
         result.AddRange(messages);
         return error;
+    }
+
+    private WireMessage? ParseDataPreview(string raw)
+    {
+        var candidates = new List<WireMessage>();
+        return Preview(raw, candidates, out _, out _) is null && candidates.Count == 1 ? candidates[0] : null;
     }
 
     private static bool HasInvalidJson(string raw, out int completePrefix)
@@ -312,8 +392,10 @@ public sealed class DirectJsonStream
         return false;
     }
 
-    private A2uiDiagnostic? Preview(string raw, List<WireMessage> result, bool heal = true)
+    private A2uiDiagnostic? Preview(string raw, List<WireMessage> result, out int completeEnd, out int completeCount,
+        bool heal = true)
     {
+        completeEnd = completeCount = 0;
         // Only decode objects reached through valid JSON structure.
         if (HasInvalidJson(raw, out var completePrefix))
         {
@@ -358,6 +440,8 @@ public sealed class DirectJsonStream
                 {
                     var diagnostic = DecodeAll(raw[valueStart..(i + 1)], result);
                     if (diagnostic is not null) return diagnostic;
+                    completeEnd = i + 1;
+                    completeCount++;
                     valueStart = -1;
                 }
             }
