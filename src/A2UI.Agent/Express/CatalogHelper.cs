@@ -57,19 +57,6 @@ internal sealed class CatalogHelper
 
     internal PlainMap Functions { get; }
 
-    internal string? Instructions => _catalog.Get("instructions") as string;
-
-    internal string? GetComponentDescription(string name)
-    {
-        if (Components.Get(name) is not PlainMap schema)
-            return null;
-        if (schema.Get("description") is string description)
-            return description;
-        return schema.Get("allOf") is List<object?> subs
-            ? subs.OfType<PlainMap>().Select(sub => sub.Get("description")).OfType<string>().FirstOrDefault()
-            : null;
-    }
-
     internal IReadOnlyList<string> GetComponentProperties(string name) =>
         _componentProperties.TryGetValue(name, out var properties) ? properties : [];
 

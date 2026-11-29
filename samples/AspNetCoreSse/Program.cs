@@ -18,7 +18,8 @@ app.MapGet("/a2ui/events", async (HttpContext http) =>
     response.Headers.CacheControl = "no-store";
     if (!WireMetadata.TryDecode(Encoding.UTF8.GetBytes(http.Request.Headers["A2UI-Renderer-Capabilities"].ToString()),
             WireMetadataKind.RendererCapabilities, out var capabilities, out _) ||
-        RequestProcessor.Negotiate(catalogs, capabilities!.Value, acceptInline: false, out var processor) is not null ||
+        RequestProcessor.Negotiate(catalogs, capabilities!.Value, acceptInline: false, out var processor,
+            format: InferenceFormatKind.DirectJson) is not null ||
         !processor!.CatalogIds.Contains(CatalogRegistry.BasicCatalogId))
     {
         app.Logger.LogInformation("Rejected renderer capabilities.");

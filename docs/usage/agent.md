@@ -1,6 +1,6 @@
 # Agent quickstart
 
-Start with an `A2UI.Agent` console consumer using the [local SDK packages](README.md#use-the-local-packages). This example negotiates the Basic Catalog, sends a deterministic first turn, then parses a scripted Direct JSON response across arbitrary chunk boundaries for the second turn. The renderer is an in-process Core session so the example runs without model credentials.
+Start with an `A2UI.Agent` console consumer using the [local SDK packages](README.md#use-the-local-packages). This example negotiates the Basic Catalog, sends a deterministic first turn, then parses a scripted Direct JSON response across arbitrary chunk boundaries for the second turn. `RequestProcessor` defaults to Express for prompts and response parsing; this sample still compiles Direct JSON explicitly for the opening turn. The renderer is an in-process Core session so the example runs without model credentials.
 
 ```csharp
 using A2UI.Agent;
@@ -9,7 +9,8 @@ using A2UI.Core;
 var catalogues = new CatalogRegistry();
 using var renderer = new SurfaceSession(catalogues);
 var capabilities = catalogues.CreateRendererCapabilities();
-if (RequestProcessor.Negotiate(catalogues, capabilities.Value, acceptInline: false, out var request) is { } negotiationError)
+if (RequestProcessor.Negotiate(catalogues, capabilities.Value, acceptInline: false, out var request,
+    format: InferenceFormatKind.DirectJson) is { } negotiationError)
     throw new InvalidOperationException(negotiationError.ToString());
 
 using var mirror = request!.CreateSession();
@@ -88,7 +89,7 @@ Task DeliverAsync(WireMessage message)
 
 ## Use Express
 
-Select `InferenceFormat.Express` when creating a fixed or negotiated request. Send `request.PromptText` to the model. Use `request.ExpressPrompt` to create a complete skill or separate syntax and catalogue skills. Pass wire-format example batches at request creation to validate them against the selected catalogues and render them as Express in the prompt.
+Express is the default for fixed and negotiated requests. Send `request.Prompt.Text` to the model. Use `request.Prompt.ToSkillFile()` for a complete skill or `AgentSkillGenerator` for separate syntax and catalogue skills. See [Express prompts](../express-prompts.md) for example batches and format selection.
 
 For a complete response, call `request.ParseResponse` with a mirror from `request.CreateSession()` and commit and acknowledge the returned turn as above. For incremental output, use `new ExpressStream(mirror)` and deliver the parts in order before reading another chunk. Pass `progressiveKeys: []` to emit only completed values. With progressive text enabled, a later explicit component ID can leave a provisional value on the renderer even after the Agent mirror replaces it. Supply the ID before the partial text to avoid that difference.
 

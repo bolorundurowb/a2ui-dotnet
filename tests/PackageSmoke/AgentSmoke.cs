@@ -503,16 +503,11 @@ internal static class AgentSmoke
         if (Express.Compile("root = Text(\"Hi\"", catalogs, out _)?.Code != "ParseError")
             throw new InvalidOperationException("Express accepted an unclosed call.");
 
-        var legacyError = RequestProcessor.Negotiate(registered: catalogs,
-            capabilities: catalogs.CreateRendererCapabilities().Value, acceptInline: false, processor: out var legacy);
-        if (legacyError is not null || legacy?.Format != InferenceFormat.DirectJson)
-            throw new InvalidOperationException(legacyError?.ToString() ?? "The existing negotiation overload changed format.");
-
-        var promptError = RequestProcessor.Fixed(catalogs, InferenceFormat.Express, out var processor,
-            [DirectJson.Decompile(messages)]);
-        if (promptError is not null || processor?.ExpressPrompt is not { } prompt ||
-            !processor.PromptText.Contains("Type here", StringComparison.Ordinal) ||
-            !prompt.ToSkillFile().Content.TrimEnd().EndsWith(processor.PromptText, StringComparison.Ordinal))
+        var promptError = RequestProcessor.Fixed(catalogs, out var processor,
+            [DirectJson.Decompile(messages)], format: InferenceFormatKind.Express);
+        if (promptError is not null || processor?.Prompt is not ExpressPrompt prompt ||
+            !prompt.Text.Contains("Type here", StringComparison.Ordinal) ||
+            !prompt.ToSkillFile().Content.TrimEnd().EndsWith(prompt.Text.TrimEnd(), StringComparison.Ordinal))
             throw new InvalidOperationException(promptError?.ToString() ?? "The packaged Express prompt lost its example.");
 
         using var boundState = processor.CreateSession();

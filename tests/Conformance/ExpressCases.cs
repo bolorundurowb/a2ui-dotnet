@@ -278,11 +278,10 @@ internal static class ExpressCases
 
     private static void CheckDuplicateCatalogs(JsonElement test, string assets)
     {
-        // A request binds an existing registry, which rejects a duplicate before prompt creation.
+        // Express format binding is checked in request_processor.yaml; this case only covers catalog registration.
         var entries = test.GetProperty("args").GetProperty("catalogs").EnumerateArray().ToArray();
         var host = new CatalogRegistry(false);
         Require(host.TryRegister(File.ReadAllBytes(CatalogPath(entries[0], assets)), out var first), first?.ToString() ?? "The first catalog must register.");
-        Require(RequestProcessor.Fixed(host, InferenceFormat.Express, out _) is null, "The first catalog must bind successfully.");
         Require(!host.TryRegister(File.ReadAllBytes(CatalogPath(entries[1], assets)), out var duplicate) &&
             duplicate?.Code == "duplicateCatalog", "Duplicate catalog ID was accepted.");
 
