@@ -66,7 +66,8 @@ foreach ($package in 'A2UI.Core', 'A2UI.Agent') {
   </packageSourceMapping>
 </configuration>
 "@ | Set-Content -LiteralPath $config
-    Invoke-DotNet restore $project @properties -r $rid --configfile $config --source $feed --source $RuntimePackSource --packages $cache --no-http-cache '-p:SelfContained=true'
+    # Keep the configured source names for package mapping, even if RestoreSources is set in the environment.
+    Invoke-DotNet restore $project @properties -r $rid --configfile $config --packages $cache --no-http-cache '-p:RestoreSources=' '-p:SelfContained=true'
 
     $published = Join-Path $consumer 'publish'
     Invoke-DotNet publish $project @properties -c Release -r $rid --self-contained --no-restore -o $published
