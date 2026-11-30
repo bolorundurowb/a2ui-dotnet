@@ -93,6 +93,9 @@ foreach (var suite in new[] { "core", "agent" })
                 (_, RendererFunctionCases.Path) when id == "test_call_renderer_function_checked_rejects_a_function_that_needs_user_activation" =>
                     "The fixture pairs requiresUserActivation with rendererOrAgent. The pinned catalog schema only allows this requirement on rendererOnly functions.",
                 _ when !scaling && path == RendererFunctionCases.Path => null,
+                (_, AgentFunctionCases.Path) when id is "test_handle_agent_function_without_catalog_id_runs_the_only_match"
+                    or "test_handle_agent_function_without_catalog_id_and_no_match" =>
+                    "The pinned 1.0 protocol requires the renderer to send the resolved catalogId. The fixtures expect dispatch or lookup without it.",
                 _ when !scaling && path == AgentFunctionCases.Path => null,
                 _ when !scaling && path == DataModelCases.Path => null,
                 (_, MacroCases.Path) when id == "36_surface_lifecycle_delete_recreate_and_null_catalog_id" =>

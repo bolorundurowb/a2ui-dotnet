@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -11,16 +12,21 @@ internal sealed class SchemaValidator(Func<string, JsonElement?> resolve, bool d
     Func<string, bool>? hasCatalog = null)
 {
     internal A2uiDiagnostic? Validate(JsonElement instance, JsonElement schema, JsonElement document, string? surfaceCatalog = null) =>
-        Evaluate(instance, schema, document, "", 0, surfaceCatalog).Error;
+        ValidateSafely(() => Evaluate(instance, schema, document, "", 0, surfaceCatalog, new Budget()).Error);
 
     internal A2uiDiagnostic? ValidateComponent(JsonElement instance, JsonElement schema,
+        JsonElement document, JsonElement common, string? surfaceCatalog) =>
+        ValidateSafely(() => ValidateComponentCore(instance, schema, document, common, surfaceCatalog));
+
+    private A2uiDiagnostic? ValidateComponentCore(JsonElement instance, JsonElement schema,
         JsonElement document, JsonElement common, string? surfaceCatalog)
     {
+        var budget = new Budget();
         var envelope = Evaluate(instance, common.GetProperty("$defs").GetProperty("ComponentCommon"),
-            common, "", 0, surfaceCatalog);
+            common, "", 0, surfaceCatalog, budget);
         if (envelope.Error is not null)
             return envelope.Error;
-        var item = Evaluate(instance, schema, document, "", 0, surfaceCatalog);
+        var item = Evaluate(instance, schema, document, "", 0, surfaceCatalog, budget);
         if (item.Error is not null)
             return item.Error;
         foreach (var member in instance.EnumerateObject())
@@ -29,11 +35,12 @@ internal sealed class SchemaValidator(Func<string, JsonElement?> resolve, bool d
         return null;
     }
 
-    private Result Evaluate(JsonElement value, JsonElement schema, JsonElement document, string path, int depth, string? surfaceCatalog)
+    private Result Evaluate(JsonElement value, JsonElement schema, JsonElement document, string path, int depth, string? surfaceCatalog, Budget budget)
     {
         Result Fail(string code, string? location = null) =>
             new(new A2uiDiagnostic(code, location ?? path, "Value does not satisfy the schema constraint."));
 
+        budget.Charge();
         if (depth > 128)
             return Fail("schemaDepth");
         if (schema.ValueKind == JsonValueKind.True)
@@ -86,7 +93,7 @@ internal sealed class SchemaValidator(Func<string, JsonElement?> resolve, bool d
                 if (resolveFunction(value, surfaceCatalog) is not { } resolved)
                     return new(new A2uiDiagnostic("unknownCatalogFunction", WireJson.Path(path, "@call"),
                         $"Unrecognized function '{value.GetProperty("@call").GetString()}'."));
-                var outcome = Evaluate(value, resolved.Schema, resolved.Document, path, depth + 1, surfaceCatalog);
+                var outcome = Evaluate(value, resolved.Schema, resolved.Document, path, depth + 1, surfaceCatalog, budget);
                 if (outcome.Error is not null)
                     return outcome;
                 result.Merge(outcome);
@@ -98,7 +105,7 @@ internal sealed class SchemaValidator(Func<string, JsonElement?> resolve, bool d
                     ? document : resolve(parts[0]);
                 if (targetDocument is null || !TryResolvePointer(targetDocument.Value, parts.Length == 2 ? parts[1] : "", out var target))
                     return Fail("unresolvedReference");
-                var referenced = Evaluate(value, target, targetDocument.Value, path, depth + 1, surfaceCatalog);
+                var referenced = Evaluate(value, target, targetDocument.Value, path, depth + 1, surfaceCatalog, budget);
                 if (referenced.Error is not null)
                     return referenced;
                 if (parts.Length == 2 && parts[1] == "/$defs/DataBinding" &&
@@ -124,7 +131,7 @@ internal sealed class SchemaValidator(Func<string, JsonElement?> resolve, bool d
             Result failure = default;
             foreach (var branch in branches.EnumerateArray())
             {
-                var outcome = Evaluate(value, branch, document, path, depth + 1, surfaceCatalog);
+                var outcome = Evaluate(value, branch, document, path, depth + 1, surfaceCatalog, budget);
                 if (outcome.Error is not null)
                 {
                     if (keyword == "allOf" || outcome.Error.Code is "unresolvedReference" or "schemaDepth")
@@ -149,7 +156,7 @@ internal sealed class SchemaValidator(Func<string, JsonElement?> resolve, bool d
 
         if (schema.TryGetProperty("not", out var excluded))
         {
-            var outcome = Evaluate(value, excluded, document, path, depth + 1, surfaceCatalog);
+            var outcome = Evaluate(value, excluded, document, path, depth + 1, surfaceCatalog, budget);
             if (outcome.Error is null)
                 return Fail("disallowedValue");
             if (outcome.Error.Code is "unresolvedReference" or "schemaDepth")
@@ -158,14 +165,14 @@ internal sealed class SchemaValidator(Func<string, JsonElement?> resolve, bool d
 
         if (schema.TryGetProperty("if", out var condition))
         {
-            var outcome = Evaluate(value, condition, document, path, depth + 1, surfaceCatalog);
+            var outcome = Evaluate(value, condition, document, path, depth + 1, surfaceCatalog, budget);
             if (outcome.Error?.Code is "unresolvedReference" or "schemaDepth")
                 return outcome;
             if (outcome.Error is null)
                 result.Merge(outcome);
             if (schema.TryGetProperty(outcome.Error is null ? "then" : "else", out var branch))
             {
-                outcome = Evaluate(value, branch, document, path, depth + 1, surfaceCatalog);
+                outcome = Evaluate(value, branch, document, path, depth + 1, surfaceCatalog, budget);
                 if (outcome.Error is not null)
                     return outcome;
                 result.Merge(outcome);
@@ -192,7 +199,7 @@ internal sealed class SchemaValidator(Func<string, JsonElement?> resolve, bool d
                 if (names.ValueKind != JsonValueKind.Undefined)
                 {
                     using var name = JsonDocument.Parse(JsonEncodedTextForString(member.Name));
-                    var outcome = Evaluate(name.RootElement, names, document, memberPath, depth + 1, surfaceCatalog);
+                    var outcome = Evaluate(name.RootElement, names, document, memberPath, depth + 1, surfaceCatalog, budget);
                     if (outcome.Error is not null)
                         return outcome;
                 }
@@ -200,7 +207,7 @@ internal sealed class SchemaValidator(Func<string, JsonElement?> resolve, bool d
                 var covered = false;
                 if (WireJson.IsObject(properties) && properties.TryGetProperty(member.Name, out var propertySchema))
                 {
-                    var outcome = Evaluate(member.Value, propertySchema, document, memberPath, depth + 1, surfaceCatalog);
+                    var outcome = Evaluate(member.Value, propertySchema, document, memberPath, depth + 1, surfaceCatalog, budget);
                     if (outcome.Error is not null)
                         return outcome;
                     covered = true;
@@ -208,9 +215,9 @@ internal sealed class SchemaValidator(Func<string, JsonElement?> resolve, bool d
 
                 if (WireJson.IsObject(patterns))
                     foreach (var pattern in patterns.EnumerateObject())
-                        if (MatchesPattern(member.Name, pattern.Name))
+                        if (budget.MatchesPattern(member.Name, pattern.Name))
                         {
-                            var outcome = Evaluate(member.Value, pattern.Value, document, memberPath, depth + 1, surfaceCatalog);
+                            var outcome = Evaluate(member.Value, pattern.Value, document, memberPath, depth + 1, surfaceCatalog, budget);
                             if (outcome.Error is not null)
                                 return outcome;
                             covered = true;
@@ -218,7 +225,7 @@ internal sealed class SchemaValidator(Func<string, JsonElement?> resolve, bool d
 
                 if (!covered && additional.ValueKind != JsonValueKind.Undefined)
                 {
-                    var outcome = Evaluate(member.Value, additional, document, memberPath, depth + 1, surfaceCatalog);
+                    var outcome = Evaluate(member.Value, additional, document, memberPath, depth + 1, surfaceCatalog, budget);
                     if (outcome.Error is not null)
                         return outcome;
                     covered = true;
@@ -226,7 +233,7 @@ internal sealed class SchemaValidator(Func<string, JsonElement?> resolve, bool d
 
                 if (!covered && !result.Contains(member.Name) && unevaluated.ValueKind != JsonValueKind.Undefined)
                 {
-                    var outcome = Evaluate(member.Value, unevaluated, document, memberPath, depth + 1, surfaceCatalog);
+                    var outcome = Evaluate(member.Value, unevaluated, document, memberPath, depth + 1, surfaceCatalog, budget);
                     if (outcome.Error is not null)
                         return outcome;
                     covered = true;
@@ -250,7 +257,7 @@ internal sealed class SchemaValidator(Func<string, JsonElement?> resolve, bool d
                 var index = 0;
                 foreach (var item in value.EnumerateArray())
                 {
-                    var outcome = Evaluate(item, items, document, WireJson.Path(path, index++.ToString(CultureInfo.InvariantCulture)), depth + 1, surfaceCatalog);
+                    var outcome = Evaluate(item, items, document, WireJson.Path(path, index++.ToString(CultureInfo.InvariantCulture)), depth + 1, surfaceCatalog, budget);
                     if (outcome.Error is not null)
                         return outcome;
                 }
@@ -261,7 +268,7 @@ internal sealed class SchemaValidator(Func<string, JsonElement?> resolve, bool d
                 var found = false;
                 foreach (var item in value.EnumerateArray())
                 {
-                    var outcome = Evaluate(item, contains, document, path, depth + 1, surfaceCatalog);
+                    var outcome = Evaluate(item, contains, document, path, depth + 1, surfaceCatalog, budget);
                     if (outcome.Error?.Code is "unresolvedReference" or "schemaDepth")
                         return outcome;
                     found |= outcome.Error is null;
@@ -271,10 +278,30 @@ internal sealed class SchemaValidator(Func<string, JsonElement?> resolve, bool d
             }
 
             if (schema.TryGetProperty("uniqueItems", out var unique) && unique.ValueKind == JsonValueKind.True)
-                for (var index = 0; index < value.GetArrayLength(); index++)
-                    for (var previous = 0; previous < index; previous++)
-                        if (Equal(value[index], value[previous]))
-                            return Fail("duplicateItem", WireJson.Path(path, index.ToString(CultureInfo.InvariantCulture)));
+            {
+                var strings = new HashSet<string>(StringComparer.Ordinal);
+                var other = new List<JsonElement>();
+                var index = 0;
+                foreach (var item in value.EnumerateArray())
+                {
+                    budget.Charge();
+                    if (item.ValueKind == JsonValueKind.String ? !strings.Add(item.GetString()!) : IsDuplicate(item))
+                        return Fail("duplicateItem", WireJson.Path(path, index.ToString(CultureInfo.InvariantCulture)));
+                    index++;
+                }
+
+                bool IsDuplicate(JsonElement item)
+                {
+                    foreach (var previous in other)
+                    {
+                        budget.Charge();
+                        if (Equal(item, previous))
+                            return true;
+                    }
+                    other.Add(item);
+                    return false;
+                }
+            }
         }
 
         if (value.ValueKind == JsonValueKind.Number &&
@@ -285,7 +312,7 @@ internal sealed class SchemaValidator(Func<string, JsonElement?> resolve, bool d
         if (value.ValueKind == JsonValueKind.String)
         {
             var text = value.GetString()!;
-            if (schema.TryGetProperty("pattern", out var pattern) && !MatchesPattern(text, pattern.GetString()!))
+            if (schema.TryGetProperty("pattern", out var pattern) && !budget.MatchesPattern(text, pattern.GetString()!))
                 return Fail("invalidPattern");
             if (schema.TryGetProperty("format", out var format) && format.GetString() == "date-time" &&
                 !value.TryGetDateTimeOffset(out _))
@@ -295,11 +322,161 @@ internal sealed class SchemaValidator(Func<string, JsonElement?> resolve, bool d
         return result;
     }
 
+    private static A2uiDiagnostic? ValidateSafely(Func<A2uiDiagnostic?> evaluate)
+    {
+        try
+        {
+            return evaluate();
+        }
+        catch (Exception error) when (error is ValidationLimitException or RegexMatchTimeoutException)
+        {
+            return new("schemaWorkLimit", "", "Schema validation exceeded its work limit.");
+        }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException or FormatException or KeyNotFoundException or JsonException)
+        {
+            return new("invalidSchema", "", "The schema contains an invalid constraint.");
+        }
+    }
+
+    private sealed class Budget
+    {
+        private int _remaining = 2_000_000;
+        private TimeSpan _regexTime;
+
+
+        internal void Charge()
+        {
+            if (--_remaining < 0)
+                throw new ValidationLimitException();
+        }
+
+        internal bool MatchesPattern(string value, string pattern)
+        {
+            Charge();
+            if (pattern == IdentifierPattern)
+                return IsIdentifier(value);
+            var remaining = TimeSpan.FromMilliseconds(100) - _regexTime;
+            if (remaining <= TimeSpan.Zero)
+                throw new ValidationLimitException();
+            var start = Stopwatch.GetTimestamp();
+            var matches = Regex.IsMatch(value, pattern, RegexOptions.CultureInvariant, remaining);
+            _regexTime += Stopwatch.GetElapsedTime(start);
+            return matches;
+        }
+    }
+
+    private sealed class ValidationLimitException : Exception;
+
     private static string JsonEncodedTextForString(string value) => "\"" + JsonEncodedText.Encode(value) + "\"";
 
-    private static bool MatchesPattern(string value, string pattern) =>
-        pattern == @"^[\p{XID_Start}_][\p{XID_Continue}]*$" ? IsIdentifier(value) :
-            Regex.IsMatch(value, pattern, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+    private const string IdentifierPattern = @"^[\p{XID_Start}_][\p{XID_Continue}]*$";
+
+    internal static A2uiDiagnostic? CheckSchema(JsonElement schema, string path)
+    {
+        if (schema.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            return null;
+        if (!WireJson.IsObject(schema))
+            return new("invalidSchema", path, "Expected a schema object or boolean.");
+
+        foreach (var property in schema.EnumerateObject())
+        {
+            var value = property.Value;
+            var memberPath = WireJson.Path(path, property.Name);
+            switch (property.Name)
+            {
+                case "$defs":
+                case "properties":
+                case "patternProperties":
+                    if (!WireJson.IsObject(value))
+                        return Invalid();
+                    foreach (var child in value.EnumerateObject())
+                    {
+                        var childPath = WireJson.Path(memberPath, child.Name);
+                        if (property.Name == "patternProperties" && !IsPattern(child.Name))
+                            return new("invalidSchema", childPath, "Invalid schema pattern.");
+                        if (CheckSchema(child.Value, childPath) is { } problem)
+                            return problem;
+                    }
+                    break;
+                case "allOf":
+                case "anyOf":
+                case "oneOf":
+                    if (value.ValueKind != JsonValueKind.Array)
+                        return Invalid();
+                    var index = 0;
+                    foreach (var child in value.EnumerateArray())
+                        if (CheckSchema(child, WireJson.Path(memberPath, (index++).ToString(CultureInfo.InvariantCulture))) is { } problem)
+                            return problem;
+                    break;
+                case "not":
+                case "if":
+                case "then":
+                case "else":
+                case "items":
+                case "contains":
+                case "propertyNames":
+                case "additionalProperties":
+                case "unevaluatedProperties":
+                    if (CheckSchema(value, memberPath) is { } nested)
+                        return nested;
+                    break;
+                case "pattern":
+                    if (value.ValueKind != JsonValueKind.String || !IsPattern(value.GetString()!))
+                        return Invalid();
+                    break;
+                case "type":
+                    if (value.ValueKind != JsonValueKind.String &&
+                        (value.ValueKind != JsonValueKind.Array || value.EnumerateArray().Any(item => item.ValueKind != JsonValueKind.String)))
+                        return Invalid();
+                    break;
+                case "required":
+                    if (value.ValueKind != JsonValueKind.Array || value.EnumerateArray().Any(item => item.ValueKind != JsonValueKind.String))
+                        return Invalid();
+                    break;
+                case "enum":
+                    if (value.ValueKind != JsonValueKind.Array)
+                        return Invalid();
+                    break;
+                case "minItems":
+                case "minProperties":
+                case "maxProperties":
+                    if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var count) || count < 0)
+                        return Invalid();
+                    break;
+                case "minimum":
+                    if (value.ValueKind != JsonValueKind.Number)
+                        return Invalid();
+                    break;
+                case "$ref":
+                case "format":
+                    if (value.ValueKind != JsonValueKind.String)
+                        return Invalid();
+                    break;
+                case "uniqueItems":
+                    if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                        return Invalid();
+                    break;
+            }
+
+            A2uiDiagnostic Invalid() => new("invalidSchema", memberPath, "Invalid schema constraint.");
+        }
+        return null;
+    }
+
+    private static bool IsPattern(string pattern)
+    {
+        if (pattern == IdentifierPattern)
+            return true;
+        try
+        {
+            _ = new Regex(pattern, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
 
     internal static bool IsIdentifier(string value) => UnicodeIdentifiers.IsIdentifier(value);
 

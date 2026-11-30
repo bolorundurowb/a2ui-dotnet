@@ -360,7 +360,7 @@ public sealed class FunctionCallRouter : IDisposable
         while (operation.Resolved.Count < operation.Entries.Count)
         {
             var (name, expression) = operation.Entries[operation.Resolved.Count];
-            var outcome = Eval(context, expression, "/context/" + name);
+            var outcome = Eval(context, expression, WireJson.Path("/context", name));
             if (outcome.Status == EvaluationStatus.Pending)
                 return;
             if (outcome.Status == EvaluationStatus.Failed)
@@ -559,7 +559,7 @@ public sealed class FunctionCallRouter : IDisposable
         var members = new List<(string?, Outcome)>();
         if (call.TryGetProperty("args", out var declared) && declared.ValueKind == JsonValueKind.Object)
             foreach (var argument in declared.EnumerateObject())
-                members.Add((argument.Name, Eval(context, argument.Value, site + "/args/" + argument.Name)));
+                members.Add((argument.Name, Eval(context, argument.Value, WireJson.Path(site + "/args", argument.Name))));
         return Combine(members, isObject: true);
     }
 

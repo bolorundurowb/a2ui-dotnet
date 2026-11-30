@@ -112,28 +112,34 @@ public static class CatalogNegotiation
             diagnostic = new("CatalogError", path, "Inline catalogs must be an array.");
             return false;
         }
-        var validated = new CatalogRegistry(includeBasicCatalog: false);
+        var remainingBytes = WireMessage.DefaultMaxEncodedBytes;
         foreach (var entry in inline.EnumerateArray())
         {
-            if (!validated.TryRegisterInline(Encode(entry), allowInlineCatalogs: true, out var error))
+            if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("catalogId", out var id) ||
+                id.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(id.GetString()))
             {
-                diagnostic = new("CatalogError", path + error?.Path, error?.Message ?? "Invalid inline catalog.");
+                diagnostic = new("CatalogError", path + "/catalogId", "An inline catalogue must have an identifier.");
                 return false;
             }
-        }
-        if (!acceptInlineCatalogs)
-            return true;
-
-        foreach (var id in validated.CatalogIds)
-        {
-            if (registered.TryGetDefinition(id, out _))
+            if (!acceptInlineCatalogs)
+                continue;
+            if (registered.TryGetDefinition(id.GetString()!, out _))
             {
-                diagnostic = new("CatalogError", path, "An inline catalog reuses a registered catalog ID.");
+                diagnostic = new("CatalogError", path, "An inline catalogue reuses a registered catalogue ID.");
                 return false;
             }
-            validated.TryGetDefinition(id, out var definition);
-            if (!selected.TryRegister(Encode(definition), out diagnostic))
+            var encoded = Encode(entry);
+            remainingBytes -= encoded.Length;
+            if (remainingBytes < 0)
+            {
+                diagnostic = new("CatalogError", path, "Inline catalogues exceed the combined byte limit.");
                 return false;
+            }
+            if (!selected.TryRegisterInline(encoded, allowInlineCatalogs: true, out var error))
+            {
+                diagnostic = new("CatalogError", path + error?.Path, error?.Message ?? "Invalid inline catalogue.");
+                return false;
+            }
         }
         return true;
     }

@@ -67,3 +67,5 @@ Use the sample on loopback. A deployed application should use TLS and bind
 session ownership to its own authentication. The sample logs static rejection
 and cancellation messages and leaves action, data-model and token values out
 of its diagnostics.
+
+The sample rejects inline catalogues in the renderer capabilities header.

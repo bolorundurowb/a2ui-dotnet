@@ -16,8 +16,7 @@ app.MapGet("/a2ui/events", async (HttpContext http) =>
 {
     var response = http.Response;
     response.Headers.CacheControl = "no-store";
-    if (!WireMetadata.TryDecode(Encoding.UTF8.GetBytes(http.Request.Headers["A2UI-Renderer-Capabilities"].ToString()),
-            WireMetadataKind.RendererCapabilities, out var capabilities, out _) ||
+    if (!TryReadCapabilities(http.Request.Headers["A2UI-Renderer-Capabilities"].ToString(), out var capabilities) ||
         RequestProcessor.Negotiate(catalogs, capabilities!.Value, acceptInline: false, out var processor,
             format: InferenceFormatKind.DirectJson) is not null ||
         !processor!.CatalogIds.Contains(CatalogRegistry.BasicCatalogId))
@@ -110,3 +109,24 @@ app.MapPost("/a2ui/sessions/{sessionId:guid}/actions", async (Guid sessionId, Ht
 });
 
 app.Run();
+
+
+static bool TryReadCapabilities(string header, out WireMetadata? capabilities)
+{
+    capabilities = null;
+    var utf8 = Encoding.UTF8.GetBytes(header);
+    try
+    {
+        using var document = JsonDocument.Parse(utf8);
+        var root = document.RootElement;
+        if (root.ValueKind == JsonValueKind.Object &&
+            root.TryGetProperty(WireMessage.Version, out var version) &&
+            version.ValueKind == JsonValueKind.Object && version.TryGetProperty("inlineCatalogs", out _))
+            return false;
+    }
+    catch (JsonException)
+    {
+        return false;
+    }
+    return WireMetadata.TryDecode(utf8, WireMetadataKind.RendererCapabilities, out capabilities, out _);
+}

@@ -89,6 +89,8 @@ public sealed class RendererState : IDisposable
                 }
                 ordered.Add(message);
             }
+            if (candidate.RetainedByteHeadroom < 0)
+                return new("sessionStateLimit", "", "The session exceeds its retained JSON byte limit.");
             if (final)
             {
                 if (affected is not null)
@@ -164,6 +166,8 @@ public sealed class RendererTurn : IDisposable
     private SurfaceSession? _candidate;
     private readonly IReadOnlyList<WireMessage> _messages;
     private bool _committed;
+
+    internal long RetainedByteHeadroom => _candidate!.RetainedByteHeadroom;
 
     internal RendererTurn(RendererState owner, long revision, SurfaceSession candidate, IReadOnlyList<WireMessage> messages)
         => (_owner, _revision, _candidate, _messages) = (owner, revision, candidate, messages);

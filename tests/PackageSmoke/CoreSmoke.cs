@@ -6,6 +6,87 @@ using A2UI.Core;
 
 internal static class CoreSmoke
 {
+    private static void CheckSynchronisedRoot()
+    {
+        using var session = new SurfaceSession(new CatalogRegistry());
+        Require(session.Apply(Decode("""{"version":"1.0","createSurface":{"surfaceId":"sync","sendDataModel":true}}""")) is null);
+        var array = Decode("""{"version":"1.0","updateDataModel":{"surfaceId":"sync","value":[1,2]}}""");
+        Require(session.Apply(array)?.Code == "invalidDataModelRoot");
+        Require(session.GetRendererDataModel()!.Value.GetProperty("surfaces").GetProperty("sync").ValueKind == JsonValueKind.Object);
+    }
+
+    private static void CheckRetainedSessionLimits()
+    {
+        using var session = new SurfaceSession(new CatalogRegistry());
+        for (var index = 0; index < 256; index++)
+            Require(session.Apply(Decode($$$"""{"version":"1.0","createSurface":{"surfaceId":"{{{index}}}"}}""")) is null);
+        var extra = Decode("""{"version":"1.0","createSurface":{"surfaceId":"extra"}}""");
+        Require(session.Apply(extra)?.Code == "surfaceLimit");
+        using var fork = session.Fork();
+        Require(fork.Apply(extra)?.Code == "surfaceLimit");
+        Require(fork.Apply(Decode("""{"version":"1.0","deleteSurface":{"surfaceId":"0"}}""")) is null);
+        Require(fork.Apply(extra) is null && !session.TryGetSurface("extra", out _));
+
+        using var data = JsonDocument.Parse(string.Concat("\"", new string('a', 17 * 1024 * 1024), "\""));
+        Require(session.WriteData("0", "/text", data.RootElement) is null);
+        Require(session.WriteData("1", "/text", data.RootElement)?.Code == "sessionStateLimit");
+        Require(session.TryGetSurface("1", out var unchanged) && !unchanged!.TryGetData("/text", out _));
+        Require(session.Apply(Decode("""{"version":"1.0","deleteSurface":{"surfaceId":"0"}}""")) is null);
+        Require(session.WriteData("1", "/text", data.RootElement) is null);
+    }
+
+    private static void CheckInvalidCatalogConstraints()
+    {
+        const string malformed = """
+            {"catalogId":"test:invalid","protocolVersion":"1.0","components":{
+                "Label":{"type":"object","properties":{"component":{"const":"Label"},"text":{"pattern":"["}}}
+            }}
+            """;
+        var registry = new CatalogRegistry();
+        Require(!registry.TryRegister(Encoding.UTF8.GetBytes(malformed), out var problem) &&
+            problem?.Code == "invalidSchema" && problem.Path == "/components/Label/properties/text/pattern", problem);
+    }
+
+    private static void CheckMountedOccurrenceLimit(CatalogRegistry registry)
+    {
+        using var session = new SurfaceSession(registry);
+        var create = Decode($$$"""
+            {"version":"1.0","createSurface":{"surfaceId":"mounted","catalogId":"{{{CatalogRegistry.BasicCatalogId}}}",
+            "dataModel":{"items":["initial"]},"components":[
+                {"id":"root","component":"Column","children":{"componentId":"item","path":"/items"}},
+                {"id":"item","component":"Text","text":{"@path":"."}}
+            ]}}
+            """);
+        Require(session.Apply(create) is null);
+        using var nodes = new NodeResolver(session, registry, "mounted");
+        var before = nodes.Nodes;
+        using var overLimit = JsonDocument.Parse("[" + string.Join(",", Enumerable.Repeat("0", 10_000)) + "]");
+        Require(session.WriteData("mounted", "/items", overLimit.RootElement)?.Code == "occurrenceLimit");
+        Require(ReferenceEquals(before, nodes.Nodes) && session.TryGetSurface("mounted", out var surface) &&
+            surface!.TryGetData("/items", out var items) && items.GetArrayLength() == 1);
+    }
+
+    private static void CheckActionContextPaths(CatalogRegistry registry)
+    {
+        using var session = new SurfaceSession(registry);
+        Require(session.Apply(Decode($$$"""
+            {"version":"1.0","createSurface":{"surfaceId":"actions","catalogId":"{{{CatalogRegistry.BasicCatalogId}}}"}}
+            """)) is null);
+        using var router = new FunctionCallRouter(session, registry, new FunctionEvaluator(registry), null);
+        using var action = JsonDocument.Parse("""
+            {"event":{"name":"submit","context":{
+                "part":{"name":{"@call":"formatString","args":{"value":"nested"}}},
+                "part/name":{"@call":"formatString","args":{"value":"literal key"}}
+            }}}
+            """);
+        WireMessage? dispatched = null;
+        router.ActionDispatched += message => dispatched = message;
+        router.Invoke("actions", "root", "/", action.RootElement);
+        var context = dispatched?.Payload.GetProperty("context");
+        Require(context?.GetProperty("part").GetProperty("name").ValueEquals("nested") == true &&
+            context?.GetProperty("part/name").ValueEquals("literal key") == true);
+    }
+
     internal static void Run()
     {
         var registry = new CatalogRegistry();
@@ -17,6 +98,11 @@ internal static class CoreSmoke
         CheckCandidateGraph();
         CheckProgressiveLeafComposition();
         CheckPerCallGraphValidation();
+        CheckSynchronisedRoot();
+        CheckRetainedSessionLimits();
+        CheckInvalidCatalogConstraints();
+        CheckMountedOccurrenceLimit(registry);
+        CheckActionContextPaths(registry);
         CheckResourceLimits();
         CheckHostPolicies();
         var custom = """
