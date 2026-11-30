@@ -81,7 +81,11 @@ public static class Atom
             {
                 case "createSurface":
                     ExperimentalTree.RequireFields(payload, "surfaceId", "catalogId", "components", "dataModel", "sendDataModel", "metadata");
-                    var catalog = ExperimentalTree.CatalogId(catalogs, payload.GetProperty("catalogId").GetString()!);
+                    if (!payload.TryGetProperty("catalogId", out var catalogValue))
+                        throw new ArgumentException("This format requires a surface catalog.", nameof(messages));
+                    var catalog = ExperimentalTree.CatalogId(catalogs, catalogValue.GetString());
+                    if (!payload.TryGetProperty("components", out _))
+                        throw new ArgumentException("Atom requires inline components.", nameof(messages));
                     result.Append("(surface ").Append(id);
                     if (catalogs.CatalogIds.Count != 1)
                         WriteProperty("catalogId", payload.GetProperty("catalogId").GetRawText());

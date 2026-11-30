@@ -456,6 +456,9 @@ public sealed class CatalogRegistry
                 if (!SchemaValidator.IsIdentifier(item.Name) || !WireJson.IsObject(item.Value))
                     return new("invalidCatalogItem", path, "Expected an identifier and an object schema.");
 
+                if (SchemaValidator.CheckSchema(item.Value, path) is { } schemaProblem)
+                    return schemaProblem;
+
                 if (group == "components")
                 {
                     if (CheckPropertyNames(item.Value, path) is { } problem)
@@ -480,6 +483,10 @@ public sealed class CatalogRegistry
         var diagnostic = new SchemaValidator(ProtocolSchemas.Resolve).Validate(definition, meta, meta);
         if (diagnostic is not null)
             return diagnostic;
+        if (definition.TryGetProperty("$defs", out var definitions))
+            foreach (var entry in definitions.EnumerateObject())
+                if (SchemaValidator.CheckSchema(entry.Value, WireJson.Path("/$defs", entry.Name)) is { } schemaProblem)
+                    return schemaProblem;
         var schemaId = schemaIdentity.ValueKind == JsonValueKind.String ? schemaIdentity.GetString() : null;
         return CheckReferences(definition, definition, schemaId, "");
     }

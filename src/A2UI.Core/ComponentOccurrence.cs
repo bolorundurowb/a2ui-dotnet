@@ -28,7 +28,7 @@ internal static class ComponentOccurrences
             if (!surface.Components.TryGetValue(componentId, out var component))
                 return null;
             if (--limit < 0 || depth > 50)
-                throw new InvalidOperationException("The component occurrence limit was exceeded.");
+                throw new ComponentOccurrenceLimitException();
 
             var children = new List<ComponentOccurrence>();
             var ordinals = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -53,7 +53,7 @@ internal static class ComponentOccurrences
                 // The template edge path ends in "componentId"; the item index replaces that segment.
                 var listPosition = position + edge.Path[..^"/componentId".Length];
                 if (list.GetArrayLength() > limit)
-                    throw new InvalidOperationException("The component occurrence limit was exceeded.");
+                    throw new ComponentOccurrenceLimitException();
                 var itemIds = identifyItems?.Invoke(templateId, list);
                 for (var i = 0; i < list.GetArrayLength(); i++)
                 {
@@ -75,3 +75,5 @@ internal static class ComponentOccurrences
         }
     }
 }
+
+internal sealed class ComponentOccurrenceLimitException() : InvalidOperationException("The component occurrence limit was exceeded.");

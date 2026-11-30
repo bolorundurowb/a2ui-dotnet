@@ -287,6 +287,13 @@ internal static class AgentSmoke
             rpc.Reply.Payload.GetProperty("functionCallId").GetString() != "call-1")
             throw new InvalidOperationException("The agent function did not return its correlated result.");
 
+        var missingCatalog = inbound.ProcessAsync("""
+            {"version":"1.0","callAgentFunction":{"functionCallId":"missing-catalog","surfaceId":"form",
+              "callFunction":{"@call":"greet","args":{}}}}
+            """u8.ToArray()).GetAwaiter().GetResult();
+        if (missingCatalog.Reply?.Payload.GetProperty("error").GetProperty("code").GetString() != "INVALID_FUNCTION_CALL")
+            throw new InvalidOperationException("An RPC without its resolved catalogue was dispatched.");
+
         var remove = Decode("""{"version":"1.0","deleteSurface":{"surfaceId":"form"}}""");
         if (state.Prepare([remove], out var final) is { } finalError)
             throw new InvalidOperationException(finalError.ToString());
@@ -621,8 +628,43 @@ internal static class AgentSmoke
             throw new InvalidOperationException("Fluent builder flattening did not match the expected wire order.");
     }
 
+    private static void CheckReviewBoundaries()
+    {
+        var registry = new CatalogRegistry();
+        using var capabilities = JsonDocument.Parse($$$$"""
+            {"1.0":{"supportedCatalogIds":["{{{{CatalogRegistry.BasicCatalogId}}}}"],"inlineCatalogs":[{"catalogId":"test:inline","protocolVersion":"1.0","components":{"Label":{"type":5}}}]}}
+            """);
+        if (!CatalogNegotiation.TryResolve(registry, capabilities.RootElement, false, out var selected, out var error) ||
+            !selected!.CatalogIds.Contains(CatalogRegistry.BasicCatalogId))
+            throw new InvalidOperationException(error?.ToString() ?? "Disabled inline catalogues affected negotiation.");
+        if (CatalogNegotiation.TryResolve(registry, capabilities.RootElement, true, out _, out _))
+            throw new InvalidOperationException("An invalid inline catalogue was accepted.");
+
+        var withoutCatalog = Decode("""{"version":"1.0","createSurface":{"surfaceId":"test"}}""");
+        var withoutComponents = Decode($$$"""
+            {"version":"1.0","createSurface":{"surfaceId":"test","catalogId":"{{{CatalogRegistry.BasicCatalogId}}}"}}
+            """);
+        RequireUnsupported(() => A2UI.Agent.Experimental.Atom.Decompile([withoutCatalog], registry));
+        RequireUnsupported(() => A2UI.Agent.Experimental.Elemental.Decompile([withoutCatalog], registry));
+        RequireUnsupported(() => A2UI.Agent.Experimental.Atom.Decompile([withoutComponents], registry));
+
+        static void RequireUnsupported(Func<string> decompile)
+        {
+            try
+            {
+                decompile();
+            }
+            catch (ArgumentException)
+            {
+                return;
+            }
+            throw new InvalidOperationException("The decompiler accepted an unrepresentable message.");
+        }
+    }
+
     internal static void Run()
     {
+        CheckReviewBoundaries();
         DirectJsonStreamDifferential.Run();
         CheckChunkedStreamingBoundaries();
         CheckFluentBuilder();

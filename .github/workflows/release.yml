@@ -34,8 +34,33 @@ jobs:
           "prerelease=$prerelease" >> $env:GITHUB_OUTPUT
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '11.0.x'
+          dotnet-version: |
+            8.0.x
+            9.0.x
+            10.0.x
+            11.0.x
       - run: dotnet build A2UI.slnx -c Release
+      - name: Verify stable release conformance
+        if: steps.version.outputs.prerelease == 'false'
+        shell: pwsh
+        run: |
+          $assets = ./scripts/Get-UpstreamBaseline.ps1
+          dotnet run --project tests/Conformance -c Release --no-build -- $assets artifacts/release-correctness.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --project tests/Conformance -c Release --no-build -- $assets artifacts/release-scaling.json --scaling
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/New-ConformanceBadge.ps1 artifacts/release-correctness.json artifacts/release-scaling.json artifacts/release-conformance.svg -ConformanceProfile 1.0 -RequireReleasePass
+      - name: Verify stable release packages
+        if: steps.version.outputs.prerelease == 'false'
+        run: ./scripts/Test-SdkPackages.ps1
+      - name: Verify stable release deployment
+        if: steps.version.outputs.prerelease == 'false'
+        shell: pwsh
+        run: |
+          foreach ($framework in 'net8.0', 'net10.0') {
+            ./scripts/Test-SdkDeployment.ps1 -Framework $framework -Mode trimmed
+            ./scripts/Test-SdkDeployment.ps1 -Framework $framework -Mode aot
+          }
       - name: Pack the SDKs
         shell: pwsh
         run: |

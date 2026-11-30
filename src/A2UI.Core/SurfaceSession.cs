@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 
 namespace A2UI.Core;
@@ -74,6 +75,10 @@ public sealed record SurfaceChange(string Kind, string SurfaceId, SurfaceSnapsho
 public sealed class SurfaceSession : IDisposable
 {
     private static readonly JsonElement EmptyDataModel = ProtocolSchemas.Parse("{}");
+    private const int MaxSurfaces = 256;
+    private const int MaxRetainedBytes = 32 * 1024 * 1024;
+    private readonly Dictionary<string, long> _surfaceBytes = new(StringComparer.Ordinal);
+    private long _retainedBytes;
     private readonly Dictionary<string, SurfaceSnapshot> _surfaces = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ComponentGraph.LeafValidation> _leafValidation = new(StringComparer.Ordinal);
     private bool _notifying;
@@ -116,6 +121,9 @@ public sealed class SurfaceSession : IDisposable
         var copy = new SurfaceSession(_catalogs, _graphValidation, _maxComponentsPerSurface);
         foreach (var surface in _surfaces)
             copy._surfaces.Add(surface.Key, surface.Value);
+        foreach (var entry in _surfaceBytes)
+            copy._surfaceBytes.Add(entry.Key, entry.Value);
+        copy._retainedBytes = _retainedBytes;
         foreach (var graph in _leafValidation)
             copy._leafValidation.Add(graph.Key, graph.Value);
         return copy;
@@ -127,10 +135,15 @@ public sealed class SurfaceSession : IDisposable
         if (!_surfaces.TryGetValue(surfaceId, out var surface))
             return;
         var components = (ImmutableDictionary<string, JsonElement>)surface.Components;
+        var size = _surfaceBytes[surfaceId];
+        if (components.TryGetValue(componentId, out var replaced))
+            size -= EncodedSize(replaced);
+        if (original.ValueKind != JsonValueKind.Undefined)
+            size += EncodedSize(original);
         components = original.ValueKind == JsonValueKind.Undefined
             ? components.Remove(componentId)
-            : components.SetItem(componentId, original);
-        _surfaces[surfaceId] = surface with { Components = components };
+            : components.SetItem(componentId, Own(original));
+        Store(surface with { Components = components }, size);
         _leafValidation.Remove(surfaceId);
     }
 
@@ -148,6 +161,10 @@ public sealed class SurfaceSession : IDisposable
 
     /// <summary>Runs synchronously after commit. Subscribers can read the committed state.</summary>
     public event Action<SurfaceChange>? Changed;
+
+    internal event Func<SurfaceSnapshot, CancellationToken, A2uiDiagnostic?>? ValidateProjection;
+
+    internal long RetainedByteHeadroom => MaxRetainedBytes - _retainedBytes;
 
     /// <summary>Looks up the current snapshot of a live surface.</summary>
     /// <param name="id">The wire surface identifier.</param>
@@ -305,8 +322,11 @@ public sealed class SurfaceSession : IDisposable
             return new(creating ? "duplicateSurface" : "unknownSurface", kindPath + "/surfaceId",
                 creating ? $"Surface '{id}' already exists." : $"Surface '{id}' does not exist.");
 
+        var size = _surfaceBytes.GetValueOrDefault(id);
         if (creating)
         {
+            if (_surfaces.Count >= MaxSurfaces)
+                return new("surfaceLimit", kindPath + "/surfaceId", "The session exceeds the live surface limit.");
             var catalogId = payload.TryGetProperty("catalogId", out var catalog) ? catalog.GetString() : null;
             if (catalogId is not null && !_catalogs.TryGetDefinition(catalogId, out _))
                 return new("unknownCatalog", kindPath + "/catalogId", $"Catalog not found: {catalogId}");
@@ -314,7 +334,9 @@ public sealed class SurfaceSession : IDisposable
             var data = payload.TryGetProperty("dataModel", out var inlineData) ? inlineData : EmptyDataModel;
             if (WireJson.ExceedsContainerDepth(data))
                 return new("dataModelDepth", kindPath + "/dataModel", "Global recursion limit exceeded.");
-            snapshot = new(id, catalogId, send, data,
+            size = (long)EncodedSize(data) + Encoding.UTF8.GetByteCount(id) +
+                (catalogId is null ? 0 : Encoding.UTF8.GetByteCount(catalogId));
+            snapshot = new(id, catalogId, send, payload.TryGetProperty("dataModel", out _) ? Own(data) : EmptyDataModel,
                 ImmutableDictionary<string, JsonElement>.Empty.WithComparers(StringComparer.Ordinal));
         }
 
@@ -336,7 +358,10 @@ public sealed class SurfaceSession : IDisposable
                     return new("componentLimit", kindPath + "/components", "The surface exceeds the component definition limit.");
                 if (_catalogs.ValidateComponent(component, snapshot.CatalogId) is { } problem)
                     return problem with { Path = componentPath + problem.Path };
-                components[componentId] = component;
+                if (components.TryGetValue(componentId, out var previousComponent))
+                    size -= EncodedSize(previousComponent);
+                size += EncodedSize(component);
+                components[componentId] = Own(component);
             }
             snapshot = snapshot with { Components = components.ToImmutable() };
             var graphValidation = graphValidationOverride ?? _graphValidation;
@@ -361,13 +386,17 @@ public sealed class SurfaceSession : IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         if (message.Kind == "deleteSurface")
         {
+            _retainedBytes -= _surfaceBytes[id];
+            _surfaceBytes.Remove(id);
             _surfaces.Remove(id);
             _leafValidation.Remove(id);
             snapshot = null;
         }
         else
         {
-            _surfaces[id] = snapshot!;
+            if (CheckCandidate(snapshot!, size, kindPath, cancellationToken) is { } rejection)
+                return rejection;
+            Store(snapshot!, size);
             if (leafValidation is not null)
                 _leafValidation[id] = leafValidation;
             else if (leafCacheStale)
@@ -392,11 +421,41 @@ public sealed class SurfaceSession : IDisposable
             return new("invalidDataPath", diagnosticPath, "The data model cannot be updated at this pointer.");
 
         cancellationToken.ThrowIfCancellationRequested();
+        if (snapshot.SendDataModel && result.ValueKind != JsonValueKind.Object)
+            return new("invalidDataModelRoot", diagnosticPath, "A synchronised data model must have an object root.");
         var updated = snapshot with { DataModel = result };
-        _surfaces[snapshot.Id] = updated;
+        var size = _surfaceBytes[snapshot.Id] - EncodedSize(snapshot.DataModel) + EncodedSize(result);
+        if (CheckCandidate(updated, size, diagnosticPath, cancellationToken) is { } rejection)
+            return rejection;
+        if (segments.Length == 0)
+            updated = updated with { DataModel = Own(result) };
+        Store(updated, size);
         Notify(new("updateDataModel", snapshot.Id, updated) { DataPath = path });
         return null;
     }
+
+    private A2uiDiagnostic? CheckCandidate(SurfaceSnapshot candidate, long size, string path, CancellationToken cancellationToken)
+    {
+        if (_retainedBytes - _surfaceBytes.GetValueOrDefault(candidate.Id) + size > MaxRetainedBytes)
+            return new("sessionStateLimit", path, "The session exceeds its retained JSON byte limit.");
+        if (ValidateProjection is { } validators)
+            foreach (Func<SurfaceSnapshot, CancellationToken, A2uiDiagnostic?> validate in validators.GetInvocationList())
+                if (validate(candidate, cancellationToken) is { } problem)
+                    return problem with { Path = path };
+        return null;
+    }
+
+    private void Store(SurfaceSnapshot snapshot, long size)
+    {
+        _retainedBytes += size - _surfaceBytes.GetValueOrDefault(snapshot.Id);
+        _surfaceBytes[snapshot.Id] = size;
+        _surfaces[snapshot.Id] = snapshot;
+    }
+
+    private static int EncodedSize(JsonElement value) => Encoding.UTF8.GetByteCount(value.GetRawText());
+
+    // An element from a wire envelope can otherwise keep the entire envelope alive.
+    private static JsonElement Own(JsonElement value) => ProtocolSchemas.Parse(value.GetRawText());
 
     private void Notify(SurfaceChange change)
     {
@@ -418,6 +477,9 @@ public sealed class SurfaceSession : IDisposable
             throw new InvalidOperationException("Complete the current notification before disposing the session.");
         _disposed = true;
         _surfaces.Clear();
+        _surfaceBytes.Clear();
+        _retainedBytes = 0;
+        ValidateProjection = null;
         _leafValidation.Clear();
         Changed = null;
     }

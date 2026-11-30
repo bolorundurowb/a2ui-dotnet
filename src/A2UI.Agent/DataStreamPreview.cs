@@ -16,6 +16,8 @@ internal sealed class DataStreamPreview(int offset, string prefix, string surfac
     private ImmutableList<string> _lastPublished = [];
     private int _offset = offset;
     private int _entryBytes;
+    private int _initialBytes;
+    private long _retainedByteHeadroom;
     private long _revision = -1;
 
     internal IReadOnlyList<WireMessage>? Published { get; private set; }
@@ -114,8 +116,17 @@ internal sealed class DataStreamPreview(int offset, string prefix, string surfac
         {
             if (state.Prepare([message], out var turn, null, false, default) is not null)
                 return false;
-            turn!.Dispose();
+            using (turn)
+            {
+                _initialBytes = length;
+                _retainedByteHeadroom = turn!.RetainedByteHeadroom;
+            }
         }
+        // Materialising a nested update can escape characters when it serialises
+        // the model. Reserve the worst-case growth until full validation resumes.
+        if (6L * (length - _initialBytes) > _retainedByteHeadroom)
+            return false;
+
         var snapshot = _entries.AddRange(text);
         if (Published is null || _lastPublished.Count != snapshot.Count ||
             !text.SequenceEqual(_lastPublished.Skip(_entries.Count)))

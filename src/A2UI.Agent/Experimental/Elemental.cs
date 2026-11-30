@@ -147,8 +147,9 @@ public static class Elemental
             {
                 case "createSurface":
                     ExperimentalTree.RequireFields(payload, "surfaceId", "catalogId", "components", "dataModel", "sendDataModel");
-                    var catalog = payload.GetProperty("catalogId").GetString()!;
-                    ExperimentalTree.CatalogId(catalogs, catalog);
+                    if (!payload.TryGetProperty("catalogId", out var catalogValue))
+                        throw new ArgumentException("This format requires a surface catalog.", nameof(messages));
+                    var catalog = ExperimentalTree.CatalogId(catalogs, catalogValue.GetString());
                     result.Append("<body");
                     Attribute("id", id);
                     if (catalogs.CatalogIds.Count != 1)

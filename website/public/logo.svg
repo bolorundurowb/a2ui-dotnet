@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192" role="img" aria-labelledby="title desc">
+  <title id="title">A2UI for .NET</title>
+  <desc id="desc">Two interlocking ribbons represent an agent sending a user interface and the user sending an action back.</desc>
+  <g fill="none" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#008575" d="M34 88V65a25 25 0 0 1 25-25h70a29 29 0 0 1 29 29v1a26 26 0 0 1-26 26h-15"/>
+    <path stroke="#008575" d="m130 82-14 14 14 14"/>
+    <path stroke="#EC6947" d="M158 104v23a25 25 0 0 1-25 25H63a29 29 0 0 1-29-29v-1a26 26 0 0 1 26-26h15"/>
+    <path stroke="#EC6947" d="m62 82 14 14-14 14"/>
+  </g>
+</svg>
