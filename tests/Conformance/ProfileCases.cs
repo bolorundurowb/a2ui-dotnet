@@ -16,8 +16,6 @@ internal static class ProfileCases
             "test_express_snippet_omits_system_functions_before_v1_0") => ("excluded", Legacy),
         ("conformance/agent/direct_json/scaling.yaml", _) when id.EndsWith("_v09", StringComparison.Ordinal) =>
             ("excluded", Legacy),
-        ("conformance/agent/streamed_answer.yaml", _) =>
-            ("excluded", "The optional agent-renderer streamed answer is outside the first stable profile (#75)."),
         _ => null
     };
 }

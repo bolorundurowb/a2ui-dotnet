@@ -18,6 +18,12 @@ internal static class NodeCases
         "metadata_and_props_update_together"
     };
 
+    private static readonly HashSet<string> MigratedBasicCases = new(StringComparer.Ordinal)
+    {
+        "scoped_binding_write",
+        "complete_property_update"
+    };
+
     private static readonly HashSet<string> ExpectationFields = new(StringComparer.Ordinal)
     {
         "nodes", "data", "emissions", "created_emissions", "same_nodes", "metadata_emissions"
@@ -28,7 +34,7 @@ internal static class NodeCases
         "component_id", "type", "state", "data_path", "props", "metadata"
     };
 
-    internal static bool Supports(string id) => SupportedIds.Contains(id);
+    internal static bool Supports(string id) => SupportedIds.Contains(id) || MigratedBasicCases.Contains(id);
 
     internal static string ExclusionReason(JsonElement test, string assets)
     {
@@ -44,7 +50,10 @@ internal static class NodeCases
     {
         var fixture = LoadFixture(test, assets);
         var registry = new CatalogRegistry();
-        var catalogId = RegisterCatalog(registry, fixture.GetProperty("catalog").GetString()!, assets);
+        var migrateBasic = MigratedBasicCases.Contains(test.GetProperty("name").GetString()!);
+        var catalogId = migrateBasic
+            ? CatalogRegistry.BasicCatalogId
+            : RegisterCatalog(registry, fixture.GetProperty("catalog").GetString()!, assets);
         using var session = new SurfaceSession(registry);
         var metadataCase = test.GetProperty("name").GetString()!.StartsWith("metadata_", StringComparison.Ordinal);
         if (!(fixture.TryGetProperty("surface", out var surfaceFlag) && surfaceFlag.ValueKind == JsonValueKind.False))
@@ -57,13 +66,13 @@ internal static class NodeCases
                     surfaceId = SurfaceId,
                     catalogId,
                     dataModel = fixture.GetProperty("data"),
-                    components = ReadComponents(fixture, metadataCase)
+                    components = ReadComponents(fixture, metadataCase, migrateBasic)
                 }
             });
         }
 
         using var resolver = new NodeResolver(session, registry, SurfaceId);
-        var scenario = new NodeScenario(session, resolver, metadataCase);
+        var scenario = new NodeScenario(session, resolver, metadataCase, migrateBasic);
         scenario.Observe();
         scenario.BeginStep();
         scenario.Check(test.GetProperty("expect"), Array.Empty<ResolvedNode>(), requireEmissions: false);
@@ -153,20 +162,39 @@ internal static class NodeCases
         }
     }
 
-    private static JsonElement ReadComponents(JsonElement owner, bool metadataCase)
+    private static JsonElement ReadComponents(JsonElement owner, bool metadataCase, bool migrateBasic)
     {
         var components = owner.GetProperty("components");
-        if (!metadataCase)
+        if (!metadataCase && !migrateBasic)
             return components;
         // The pinned cases use the pre-rename spelling. Adapt only the component envelope.
         var normalized = JsonNode.Parse(components.GetRawText())!.AsArray();
         foreach (var component in normalized)
         {
             var definition = component!.AsObject();
-            if (definition.Remove("metadata", out var metadata))
+            if (metadataCase && definition.Remove("metadata", out var metadata))
                 definition["@metadata"] = metadata;
+            if (migrateBasic)
+                MigrateBindings(definition);
         }
         return JsonSerializer.SerializeToElement(normalized);
+    }
+
+    private static void MigrateBindings(JsonNode node)
+    {
+        if (node is JsonObject obj)
+        {
+            // Child templates also carry a path. Their componentId keeps the existing shape.
+            if (obj.Count == 1 && obj["path"] is JsonValue && obj.Remove("path", out var path))
+                obj["@path"] = path;
+            foreach (var (_, value) in obj)
+                if (value is not null)
+                    MigrateBindings(value);
+        }
+        else if (node is JsonArray list)
+            foreach (var item in list)
+                if (item is not null)
+                    MigrateBindings(item);
     }
 
     private static string RegisterCatalog(CatalogRegistry registry, string relativePath, string assets)
@@ -259,7 +287,7 @@ internal static class NodeCases
             throw new InvalidOperationException(message);
     }
 
-    private sealed class NodeScenario(SurfaceSession session, NodeResolver resolver, bool metadataCase)
+    private sealed class NodeScenario(SurfaceSession session, NodeResolver resolver, bool metadataCase, bool migrateBasic)
     {
         private readonly HashSet<ResolvedNode> _createdInStep = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<ResolvedNode, int> _emissions = new(ReferenceEqualityComparer.Instance);
@@ -299,7 +327,7 @@ internal static class NodeCases
                     Apply(session, new
                     {
                         version = "1.0",
-                        updateComponents = new { surfaceId = SurfaceId, components = ReadComponents(step, metadataCase) }
+                        updateComponents = new { surfaceId = SurfaceId, components = ReadComponents(step, metadataCase, migrateBasic) }
                     });
                     break;
                 case "set_data":

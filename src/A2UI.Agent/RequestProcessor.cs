@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using A2UI.Core;
 
 namespace A2UI.Agent;
@@ -44,6 +45,30 @@ public sealed class RequestProcessor
     /// <returns>The fresh renderer state bound to the selected catalogs.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The component limit is not positive.</exception>
     public RendererState CreateSession(int maxComponentsPerSurface) => new(_catalogs, maxComponentsPerSurface);
+
+    /// <summary>Opens an answer on the renderer state using the selected inference format.</summary>
+    /// <param name="renderer">The state in which the answer renders its surface messages.</param>
+    /// <param name="answer">The new answer if the renderer and request use the same active catalogs.</param>
+    /// <returns>A catalog diagnostic on mismatch, or null on success.</returns>
+    public A2uiDiagnostic? OpenStreamedAnswer(RendererState renderer, out StreamedAnswer? answer)
+    {
+        ArgumentNullException.ThrowIfNull(renderer);
+        answer = null;
+        if (!ReferenceEquals(renderer.Catalogs, _catalogs))
+        {
+            if (!CatalogIds.SequenceEqual(renderer.Catalogs.CatalogIds, StringComparer.Ordinal))
+                return new("CatalogError", "", "The renderer and request use different catalogs or catalog order.");
+            foreach (var id in CatalogIds)
+            {
+                if (!_catalogs.TryGetDefinition(id, out var active) ||
+                    !renderer.Catalogs.TryGetDefinition(id, out var registered) ||
+                    !JsonNode.DeepEquals(JsonNode.Parse(active.GetRawText()), JsonNode.Parse(registered.GetRawText())))
+                    return new("CatalogError", "", $"The renderer and request use different definitions for catalog '{id}'.");
+            }
+        }
+        answer = new(renderer, Format);
+        return null;
+    }
 
     /// <summary>Compiles and prepares a complete response using this request's selected format.</summary>
     /// <param name="response">The complete model response.</param>
