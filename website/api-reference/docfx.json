@@ -1,0 +1,28 @@
+{
+  "metadata": [
+    {
+      "src": [
+        {
+          "src": "../../src",
+          "files": [
+            "A2UI.Core/bin/Release/net8.0/A2UI.Core.dll",
+            "A2UI.Agent/bin/Release/net8.0/A2UI.Agent.dll"
+          ]
+        }
+      ],
+      "dest": "reference"
+    }
+  ],
+  "build": {
+    "content": [
+      { "files": ["index.md", "toc.yml"] },
+      { "files": ["reference/*.yml"] }
+    ],
+    "output": "../out/api",
+    "template": ["default", "modern"],
+    "globalMetadata": {
+      "_appTitle": "A2UI for .NET API reference",
+      "_enableSearch": true
+    }
+  }
+}

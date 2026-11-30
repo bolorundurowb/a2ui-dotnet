@@ -219,3 +219,24 @@ dotnet publish tests/DeploymentSmoke -c Release -r win-x64 --self-contained -p:P
 dotnet publish tests/DeploymentSmoke -c Release -r win-x64 -p:PublishAot=true -o artifacts/deployment-smoke/aot
 ./artifacts/deployment-smoke/aot/DeploymentSmoke.exe aot
 ```
+
+## Documentation website
+
+The Next.js site in `website/` reads the repository Markdown guides directly. Edit those guides to update the site. Use Node.js 24 and the pnpm version in `website/package.json`.
+
+```sh
+cd website
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+The dev server previews the guides. To build the complete GitHub Pages site, including the DocFX reference, run these commands from the repository root with the .NET 10 SDK and .NET 8 targeting packs installed.
+
+```sh
+pnpm --dir website build
+dotnet build src/A2UI.Agent -c Release
+dotnet tool restore
+dotnet docfx website/api-reference/docfx.json --warningsAsErrors
+```
+
+The build exports to `website/out/`. Serve it at `/a2ui-dotnet/` to preview the deployment URLs. The Documentation workflow builds pull requests and publishes from `master` once the repository's Pages source is set to **GitHub Actions**.
