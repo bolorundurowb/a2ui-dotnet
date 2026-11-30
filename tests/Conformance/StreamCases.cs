@@ -49,13 +49,19 @@ internal static class StreamCases
     }
 
     internal static void Steps(JsonElement test, DirectJsonStream stream, List<StreamPart>? yielded = null)
+        => Steps(test, stream.Read, () => stream.InBlock, yielded);
+
+    internal delegate A2uiDiagnostic? ReadChunk(string input, out IReadOnlyList<StreamPart> parts, bool final = false,
+        CancellationToken cancellationToken = default);
+
+    internal static void Steps(JsonElement test, ReadChunk read, Func<bool> inBlock, List<StreamPart>? yielded = null)
     {
         var n = 0;
         foreach (var step in test.GetProperty("steps").EnumerateArray())
         {
             n++;
-            var diagnostic = stream.Read(step.GetProperty("input").GetString()!, out var parts);
-            if (step.TryGetProperty("expect_in_block", out var block) && block.GetBoolean() != stream.InBlock)
+            var diagnostic = read(step.GetProperty("input").GetString()!, out var parts);
+            if (step.TryGetProperty("expect_in_block", out var block) && block.GetBoolean() != inBlock())
                 throw new InvalidDataException($"Step {n} incorrect block state.");
             if (step.TryGetProperty("expect_error", out var error))
             {
@@ -69,7 +75,7 @@ internal static class StreamCases
             Compare(parts, step.GetProperty("expect"), n);
             yielded?.AddRange(parts);
         }
-        var final = stream.Read("", out var tail, true);
+        var final = read("", out var tail, true);
         if (test.TryGetProperty("expect_error", out var closeError))
         {
             if (!closeError.GetProperty("category").ValueEquals(final?.Code))

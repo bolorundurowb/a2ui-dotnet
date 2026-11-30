@@ -11,6 +11,8 @@ internal static class DirectJsonStreamDifferential
     {
         foreach (var payload in SamplePayloads())
             CompareAllChunkings(payload);
+        CompareRetainedComponentPreviews();
+        CompareDataPreviews();
     }
 
     private static IEnumerable<string> SamplePayloads()
@@ -19,6 +21,12 @@ internal static class DirectJsonStreamDifferential
         yield return """
             [{"version":"1.0","createSurface":{"surfaceId":"s","components":[{"id":"root","component":"Text","text":"Hello"}]}},
              {"version":"1.0","updateDataModel":{"surfaceId":"s","value":{"title":"₦100"}}}]
+            """;
+        yield return BuildGenerated(6);
+        yield return """
+            [{"version":"1.0","createSurface":{"surfaceId":"s"}},
+             {"version":"1.0","updateDataModel":{"surfaceId":"s","path":"/items","value":[{"name":"one","count":1}, ["two",2], null, true, -1.5e2, "₦100"]}},
+             {"version":"1.0","updateDataModel":{"surfaceId":"s","path":"/last","value":"done"}}]
             """;
     }
 
@@ -151,6 +159,99 @@ internal static class DirectJsonStreamDifferential
 
     private static bool SameDiagnostic(A2uiDiagnostic? left, A2uiDiagnostic? right) =>
         left?.Code == right?.Code && left?.Message == right?.Message;
+
+    private static void CompareRetainedComponentPreviews()
+    {
+        string[] chunks =
+        [
+            """<a2ui-json>[{"version":"1.0","createSurface":{"surfaceId":"pré\ns","catalogId":"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"}}""",
+            """, {"version":"1.0","updateComponents":{"surfaceId":"pré\ns","components":[""",
+            """{"id":"root","component":"Column","children":["one","two"]}""",
+            """, {"id":"one","component":"Text","text":"₦100"}""",
+            """, {"id":"two","component":"Text","text":"</a2ui-json>"}""",
+            """,]}}]</a2ui-json>"""
+        ];
+        using var referenceState = new RendererState(new CatalogRegistry());
+        using var candidateState = new RendererState(new CatalogRegistry());
+        var reference = new DirectJsonStreamReference(referenceState);
+        var candidate = new DirectJsonStream(candidateState);
+        var parts = new List<(IReadOnlyList<StreamPart> Expected, IReadOnlyList<StreamPart> Actual)>();
+        foreach (var chunk in chunks)
+        {
+            var referenceError = reference.Read(chunk, out var expected);
+            var candidateError = candidate.Read(chunk, out var actual);
+            if (referenceError is not null || candidateError is not null)
+                throw new InvalidOperationException($"Component preview failed: {referenceError ?? candidateError}");
+            parts.Add((expected, actual));
+        }
+        if (parts[2].Expected.Count == 0 || parts[3].Expected.Count == 0 || parts[4].Expected.Count == 0)
+            throw new InvalidOperationException("The reference did not produce the expected cumulative previews.");
+        foreach (var (expected, actual) in parts)
+        {
+            if (!SameParts(expected, actual))
+                throw new InvalidOperationException("A retained cumulative component preview diverged from the reference.");
+            var encodedExpected = expected.Where(part => part.Messages is not null).Select(part => DirectJson.Decompile(part.Messages!));
+            var encodedActual = actual.Where(part => part.Messages is not null).Select(part => DirectJson.Decompile(part.Messages!));
+            if (!encodedExpected.SequenceEqual(encodedActual))
+                throw new InvalidOperationException("An encoded cumulative component preview diverged from the reference.");
+        }
+    }
+
+    private static void CompareDataPreviews()
+    {
+        string[] chunks =
+        [
+            """<a2ui-json>[{"version":"1.0","createSurface":{"surfaceId":"s"}}""",
+            """, {"version":"1.0","updateDataModel":{"surfaceId":"s","path":"/items","value":[""",
+            """{"name":"₦1""",
+            """00","count":1""",
+            """2}, {"name":"B""",
+            "ee\"}, [null, true], \"end\"",
+            """,]}}, {"version":"1.0","updateDataModel":{"surfaceId":"s","path":"/other","value":3}}]</a2ui-json>"""
+        ];
+        using var referenceState = new RendererState(new CatalogRegistry());
+        using var candidateState = new RendererState(new CatalogRegistry());
+        var reference = new DirectJsonStreamReference(referenceState, ["name"]);
+        var candidate = new DirectJsonStream(candidateState, ["name"]);
+        var parts = new List<(IReadOnlyList<StreamPart> Expected, IReadOnlyList<StreamPart> Actual)>();
+        for (var index = 0; index < chunks.Length; index++)
+        {
+            var referenceError = reference.Read(chunks[index], out var expected);
+            var candidateError = candidate.Read(chunks[index], out var actual);
+            if (referenceError is not null || candidateError is not null)
+                throw new InvalidOperationException($"Data preview failed: {referenceError ?? candidateError}");
+            parts.Add((expected, actual));
+            if (index is 2 or 4 or 6)
+            {
+                referenceState.TryGetSurface("s", out var referenceSnapshot);
+                candidateState.TryGetSurface("s", out var candidateSnapshot);
+                if (referenceSnapshot!.DataModel.GetRawText() != candidateSnapshot!.DataModel.GetRawText())
+                    throw new InvalidOperationException("An observed data preview diverged from the reference.");
+            }
+            if (index == 3)
+            {
+                ApplyUnrelatedUpdate(referenceState);
+                ApplyUnrelatedUpdate(candidateState);
+            }
+        }
+        foreach (var (expected, actual) in parts)
+            if (!SameParts(expected, actual))
+                throw new InvalidOperationException("A retained cumulative data preview diverged from the reference.");
+
+        static void ApplyUnrelatedUpdate(RendererState state)
+        {
+            var json = """{"version":"1.0","updateDataModel":{"surfaceId":"s","path":"/unrelated","value":true}}"""u8;
+            if (!WireMessage.TryDecode(json.ToArray(), WireDirection.AgentToRenderer, out var message, out var decodeError))
+                throw new InvalidOperationException($"Invalid independent update: {decodeError}");
+            if (state.Prepare([message!], out var turn) is { } prepareError)
+                throw new InvalidOperationException($"Independent update failed: {prepareError}");
+            using (turn)
+            {
+                turn!.Commit();
+                turn.Acknowledge(message!);
+            }
+        }
+    }
 
     private static bool SameParts(IReadOnlyList<StreamPart> left, IReadOnlyList<StreamPart> right)
     {

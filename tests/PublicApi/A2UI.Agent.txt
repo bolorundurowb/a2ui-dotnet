@@ -27,6 +27,8 @@ C A2UI.Agent.DirectJsonResponsePart [Public, HideBySig, SpecialName, RTSpecialNa
 C A2UI.Agent.DirectJsonStream [Public, HideBySig, SpecialName, RTSpecialName] (A2UI.Agent.RendererState state [None], System.Collections.Generic.IEnumerable`1[T][System.String]? progressiveKeys [Optional, HasDefault] = , System.Boolean wrapped [Optional, HasDefault] = True, System.Boolean continueAfterRejectedBlock [Optional, HasDefault] = False, System.Int32 maxCharacters [Optional, HasDefault] = 1048576)
 C A2UI.Agent.ExpressPart [Public, HideBySig, SpecialName, RTSpecialName] (System.String Content [None], System.Boolean IsPayload [Optional, HasDefault] = False, System.Boolean IsFinal [Optional, HasDefault] = True)
 C A2UI.Agent.ExpressResponsePart [Public, HideBySig, SpecialName, RTSpecialName] (System.String? Text [None], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]? Messages [None])
+C A2UI.Agent.ExpressStream [Public, HideBySig, SpecialName, RTSpecialName] (A2UI.Agent.RendererState state [None], System.Collections.Generic.IEnumerable`1[T][System.String]? progressiveKeys [Optional, HasDefault] = , System.Boolean wrapped [Optional, HasDefault] = True, System.Boolean continueAfterRejectedBlock [Optional, HasDefault] = False, System.Int32 maxCharacters [Optional, HasDefault] = 1048576, System.String surfaceId [Optional, HasDefault] = "default_surface")
+C A2UI.Agent.InferenceResponsePart [Public, HideBySig, SpecialName, RTSpecialName] (System.String? Text [None], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]? Messages [None])
 C A2UI.Agent.MacroBody [Public, HideBySig, SpecialName, RTSpecialName] (System.Object object [None], System.IntPtr method [None])
 C A2UI.Agent.MacroDefinition [Public, HideBySig, SpecialName, RTSpecialName] (System.String name [None], System.Collections.Generic.IEnumerable`1[T][A2UI.Agent.MacroParameter] parameters [None], A2UI.Agent.MacroBody body [None])
 C A2UI.Agent.MacroExpanderOptions [Public, HideBySig, SpecialName, RTSpecialName] ()
@@ -317,10 +319,24 @@ M A2UI.Agent.ExpressResponsePart.op_Equality [Public, Static, HideBySig, Special
 M A2UI.Agent.ExpressResponsePart.op_Inequality [Public, Static, HideBySig, SpecialName] -> System.Boolean (A2UI.Agent.ExpressResponsePart? left [None], A2UI.Agent.ExpressResponsePart? right [None])
 M A2UI.Agent.ExpressResponsePart.set_Messages [Public, HideBySig, SpecialName] -> System.Void (System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]? value [None])
 M A2UI.Agent.ExpressResponsePart.set_Text [Public, HideBySig, SpecialName] -> System.Void (System.String? value [None])
+M A2UI.Agent.ExpressStream.Read [Public, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.String chunk [None], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Agent.StreamPart]& parts [Out], System.Boolean final [Optional, HasDefault] = False, System.Threading.CancellationToken cancellationToken [Optional, HasDefault] = )
+M A2UI.Agent.ExpressStream.get_InBlock [Public, HideBySig, SpecialName] -> System.Boolean ()
 M A2UI.Agent.FileCatalogProvider.TryRegister [Public, Static, HideBySig] -> System.Boolean (A2UI.Core.CatalogRegistry registry [None], System.String path [None], System.String? catalogId [None], System.String? protocolVersion [None], A2UI.Core.A2uiDiagnostic?& diagnostic [Out])
 M A2UI.Agent.IAgentPrompt.ToSkill [Public, Virtual, HideBySig, VtableLayoutMask, Abstract] -> System.String ()
 M A2UI.Agent.IAgentPrompt.ToSkillFile [Public, Virtual, HideBySig, VtableLayoutMask, Abstract] -> A2UI.Agent.SkillFile ()
 M A2UI.Agent.IAgentPrompt.get_Text [Public, Virtual, HideBySig, VtableLayoutMask, Abstract, SpecialName] -> System.String ()
+M A2UI.Agent.InferenceResponsePart.<Clone>$ [Public, HideBySig] -> A2UI.Agent.InferenceResponsePart ()
+M A2UI.Agent.InferenceResponsePart.Deconstruct [Public, HideBySig] -> System.Void (System.String?& Text [Out], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]?& Messages [Out])
+M A2UI.Agent.InferenceResponsePart.Equals [Public, Final, Virtual, HideBySig, VtableLayoutMask] -> System.Boolean (A2UI.Agent.InferenceResponsePart? other [None])
+M A2UI.Agent.InferenceResponsePart.Equals [Public, Virtual, HideBySig] -> System.Boolean (System.Object? obj [None])
+M A2UI.Agent.InferenceResponsePart.GetHashCode [Public, Virtual, HideBySig] -> System.Int32 ()
+M A2UI.Agent.InferenceResponsePart.ToString [Public, Virtual, HideBySig] -> System.String ()
+M A2UI.Agent.InferenceResponsePart.get_Messages [Public, HideBySig, SpecialName] -> System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]? ()
+M A2UI.Agent.InferenceResponsePart.get_Text [Public, HideBySig, SpecialName] -> System.String? ()
+M A2UI.Agent.InferenceResponsePart.op_Equality [Public, Static, HideBySig, SpecialName] -> System.Boolean (A2UI.Agent.InferenceResponsePart? left [None], A2UI.Agent.InferenceResponsePart? right [None])
+M A2UI.Agent.InferenceResponsePart.op_Inequality [Public, Static, HideBySig, SpecialName] -> System.Boolean (A2UI.Agent.InferenceResponsePart? left [None], A2UI.Agent.InferenceResponsePart? right [None])
+M A2UI.Agent.InferenceResponsePart.set_Messages [Public, HideBySig, SpecialName] -> System.Void (System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]? value [None])
+M A2UI.Agent.InferenceResponsePart.set_Text [Public, HideBySig, SpecialName] -> System.Void (System.String? value [None])
 M A2UI.Agent.MacroBody.BeginInvoke [Public, Virtual, HideBySig, VtableLayoutMask] -> System.IAsyncResult (A2UI.Agent.MacroInvocation invocation [None], System.AsyncCallback callback [None], System.Object object [None])
 M A2UI.Agent.MacroBody.EndInvoke [Public, Virtual, HideBySig, VtableLayoutMask] -> A2UI.Agent.MacroResult (System.IAsyncResult result [None])
 M A2UI.Agent.MacroBody.Invoke [Public, Virtual, HideBySig, VtableLayoutMask] -> A2UI.Agent.MacroResult (A2UI.Agent.MacroInvocation invocation [None])
@@ -425,6 +441,7 @@ M A2UI.Agent.RequestProcessor.CreateSession [Public, HideBySig] -> A2UI.Agent.Re
 M A2UI.Agent.RequestProcessor.CreateSession [Public, HideBySig] -> A2UI.Agent.RendererState (System.Int32 maxComponentsPerSurface [None])
 M A2UI.Agent.RequestProcessor.Fixed [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (A2UI.Core.CatalogRegistry registered [None], A2UI.Agent.RequestProcessor?& processor [Out], System.Collections.Generic.IEnumerable`1[T][System.String]? examples [Optional, HasDefault] = , System.Nullable`1[A2UI.Agent.InferenceFormatKind] format [Optional, HasDefault] = , System.Nullable`1[A2UI.Agent.InferenceFormatKind] formatOverride [Optional, HasDefault] = )
 M A2UI.Agent.RequestProcessor.Negotiate [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (A2UI.Core.CatalogRegistry registered [None], System.Text.Json.JsonElement capabilities [None], System.Boolean acceptInline [None], A2UI.Agent.RequestProcessor?& processor [Out], System.Collections.Generic.IEnumerable`1[T][System.String]? examples [Optional, HasDefault] = , System.Nullable`1[A2UI.Agent.InferenceFormatKind] format [Optional, HasDefault] = , System.Nullable`1[A2UI.Agent.InferenceFormatKind] formatOverride [Optional, HasDefault] = )
+M A2UI.Agent.RequestProcessor.ParseResponse [Public, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.String response [None], A2UI.Agent.RendererState state [None], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Agent.InferenceResponsePart]& parts [Out], A2UI.Agent.RendererTurn?& turn [Out], System.Boolean wrapped [Optional, HasDefault] = True, System.Threading.CancellationToken cancellationToken [Optional, HasDefault] = )
 M A2UI.Agent.RequestProcessor.TryGetCatalog [Public, HideBySig] -> System.Boolean (System.String id [None], System.Text.Json.JsonElement& definition [Out])
 M A2UI.Agent.RequestProcessor.get_CatalogIds [Public, HideBySig, SpecialName] -> System.Collections.Generic.IReadOnlyCollection`1[T][System.String] ()
 M A2UI.Agent.RequestProcessor.get_DefaultFormat [Public, Static, HideBySig, SpecialName] -> A2UI.Agent.InferenceFormatKind ()
@@ -536,7 +553,10 @@ P A2UI.Agent.ExpressPart.IsPayload : System.Boolean () init
 P A2UI.Agent.ExpressPrompt.Text : System.String ()
 P A2UI.Agent.ExpressResponsePart.Messages : System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]? () init
 P A2UI.Agent.ExpressResponsePart.Text : System.String? () init
+P A2UI.Agent.ExpressStream.InBlock : System.Boolean ()
 P A2UI.Agent.IAgentPrompt.Text : System.String ()
+P A2UI.Agent.InferenceResponsePart.Messages : System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]? () init
+P A2UI.Agent.InferenceResponsePart.Text : System.String? () init
 P A2UI.Agent.MacroDefinition.Body : A2UI.Agent.MacroBody ()
 P A2UI.Agent.MacroDefinition.CatalogId : System.String? () init
 P A2UI.Agent.MacroDefinition.Description : System.String? () init
@@ -611,9 +631,11 @@ T A2UI.Agent.Express [Public, Abstract, Sealed, BeforeFieldInit] : System.Object
 T A2UI.Agent.ExpressPart [Public, Sealed, BeforeFieldInit] : System.Object [System.IEquatable`1[A2UI.Agent.ExpressPart]]
 T A2UI.Agent.ExpressPrompt [Public, Sealed, BeforeFieldInit] : System.Object [A2UI.Agent.IAgentPrompt]
 T A2UI.Agent.ExpressResponsePart [Public, Sealed, BeforeFieldInit] : System.Object [System.IEquatable`1[A2UI.Agent.ExpressResponsePart]]
+T A2UI.Agent.ExpressStream [Public, Sealed, BeforeFieldInit] : System.Object []
 T A2UI.Agent.FileCatalogProvider [Public, Abstract, Sealed, BeforeFieldInit] : System.Object []
 T A2UI.Agent.IAgentPrompt [Public, ClassSemanticsMask, Abstract, BeforeFieldInit] :  []
 T A2UI.Agent.InferenceFormatKind [Public, Sealed] : System.Enum [System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable]
+T A2UI.Agent.InferenceResponsePart [Public, Sealed, BeforeFieldInit] : System.Object [System.IEquatable`1[A2UI.Agent.InferenceResponsePart]]
 T A2UI.Agent.MacroBody [Public, Sealed] : System.MulticastDelegate [System.ICloneable, System.Runtime.Serialization.ISerializable]
 T A2UI.Agent.MacroDefinition [Public, Sealed, BeforeFieldInit] : System.Object []
 T A2UI.Agent.MacroErrorMode [Public, Sealed] : System.Enum [System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable]

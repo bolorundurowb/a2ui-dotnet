@@ -9,7 +9,8 @@ using A2UI.Core;
 var catalogues = new CatalogRegistry();
 using var renderer = new SurfaceSession(catalogues);
 var capabilities = catalogues.CreateRendererCapabilities();
-if (RequestProcessor.Negotiate(catalogues, capabilities.Value, acceptInline: false, out var request) is { } negotiationError)
+if (RequestProcessor.Negotiate(catalogues, capabilities.Value, acceptInline: false, out var request,
+    format: InferenceFormatKind.DirectJson) is { } negotiationError)
     throw new InvalidOperationException(negotiationError.ToString());
 
 using var mirror = request!.CreateSession();
@@ -85,5 +86,11 @@ Task DeliverAsync(WireMessage message)
 - A batch validates before commit. Confirm delivery before acknowledging each message. A committed batch with an interruption retains its unsent suffix through `RendererState.PendingDelivery`. Choose a reconnect contract that reflects whether the renderer kept its state and how the transport confirms delivery.
 - A stream can return an accepted prefix alongside a terminal diagnostic. Deliver the prefix in order, handle the failure and settle the conversation according to your reconnect policy. Await delivery before reading the next chunk. For example, the [SSE sample](../../samples/AspNetCoreSse/README.md) discards interrupted sessions and starts with fresh IDs.
 - Use `RequestProcessor.CreateMessageProcessor` to route returned actions, errors and RPC. The application authenticates the owner, validates submitted values for its business operations, and configures its provider, timeouts, transport and durable state.
+
+## Use Express
+
+Express is the default for fixed and negotiated requests. Send `request.Prompt.Text` to the model. Use `request.Prompt.ToSkillFile()` for a complete skill or `AgentSkillGenerator` for separate syntax and catalogue skills. See [Express prompts](../express-prompts.md) for example batches and format selection.
+
+For a complete response, call `request.ParseResponse` with a mirror from `request.CreateSession()` and commit and acknowledge the returned turn as above. For incremental output, use `new ExpressStream(mirror)` and deliver the parts in order before reading another chunk. Pass `progressiveKeys: []` to emit only completed values. With progressive text enabled, a later explicit component ID can leave a provisional value on the renderer even after the Agent mirror replaces it. Supply the ID before the partial text to avoid that difference.
 
 See the [compatibility matrix](../compatibility.md#required-stable-coverage) for Direct JSON, Express batch, Express streaming and macros.

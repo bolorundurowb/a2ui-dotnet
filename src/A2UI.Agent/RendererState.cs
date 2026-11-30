@@ -1,11 +1,14 @@
 using A2UI.Core;
 
+using System.Text.Json;
+
 namespace A2UI.Agent;
 
 /// <summary>Mirrors committed renderer state across ordered turns. Callers serialize access.</summary>
 public sealed class RendererState : IDisposable
 {
     private SurfaceSession _session;
+    private IReadOnlyList<WireMessage>? _deferredData;
     private long _revision;
     private bool _disposed;
 
@@ -24,12 +27,17 @@ public sealed class RendererState : IDisposable
     }
 
     internal CatalogRegistry Catalogs { get; }
+    internal long Revision => _revision;
 
     /// <summary>Returns a committed snapshot for a live surface.</summary>
     /// <param name="id">The surface identifier.</param>
     /// <param name="snapshot">The snapshot when found.</param>
     /// <returns>Whether the surface exists.</returns>
-    public bool TryGetSurface(string id, out SurfaceSnapshot? snapshot) => _session.TryGetSurface(id, out snapshot);
+    public bool TryGetSurface(string id, out SurfaceSnapshot? snapshot)
+    {
+        MaterialiseData();
+        return _session.TryGetSurface(id, out snapshot);
+    }
 
     /// <summary>Validates a candidate turn without publishing any mutations.</summary>
     /// <param name="messages">Ordered surface messages produced by the host or a compiler.</param>
@@ -41,10 +49,12 @@ public sealed class RendererState : IDisposable
         => Prepare(messages, out turn, null, true, cancellationToken);
 
     internal A2uiDiagnostic? Prepare(IEnumerable<WireMessage> messages, out RendererTurn? turn,
-        IEnumerable<string>? affected, bool final, CancellationToken cancellationToken)
+        IEnumerable<string>? affected, bool final, CancellationToken cancellationToken,
+        IReadOnlyList<(string SurfaceId, string ComponentId, JsonElement Original)>? superseded = null)
     {
         ArgumentNullException.ThrowIfNull(messages);
         ObjectDisposedException.ThrowIf(_disposed, this);
+        MaterialiseData();
         turn = null;
         var revision = _revision;
         var candidate = _session.Fork();
@@ -52,6 +62,9 @@ public sealed class RendererState : IDisposable
         {
             var ordered = new List<WireMessage>();
             var touched = new HashSet<string>(StringComparer.Ordinal);
+            if (superseded is not null)
+                foreach (var (surfaceId, componentId, original) in superseded)
+                    candidate.RestoreComponent(surfaceId, componentId, original);
             foreach (var message in messages)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -112,11 +125,33 @@ public sealed class RendererState : IDisposable
 
     internal void Track(RendererTurn turn) => PendingDelivery = turn.NextMessage is null ? null : turn;
 
+    // An array preview has been validated against this mirror and supersedes
+    // its preceding preview at the same pointer. Observation and other
+    // transactions realise the latest value before accessing the session.
+    internal void CommitDataPreview(IReadOnlyList<WireMessage> messages)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (PendingDelivery is not null)
+            throw new InvalidOperationException("A previous turn still has undelivered messages.");
+        _revision++;
+        _deferredData = messages;
+    }
+
+    private void MaterialiseData()
+    {
+        if (_deferredData is null)
+            return;
+        if (_session.Apply(_deferredData[0]) is { } diagnostic)
+            throw new InvalidOperationException(diagnostic.ToString());
+        _deferredData = null;
+    }
+
     /// <summary>Releases the mirror's session state.</summary>
     public void Dispose()
     {
         _disposed = true;
         PendingDelivery = null;
+        _deferredData = null;
         _session.Dispose();
     }
 }

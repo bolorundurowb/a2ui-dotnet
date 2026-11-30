@@ -70,7 +70,9 @@ internal static class ExpressBlockLexer
     }
 
     // No payload starts or ends with a backtick, so the ones at the edges are left over from tags written as inline code.
-    private static string CleanRaw(string text) => CleanMarkdown(text).Trim('`').Trim();
+    internal static string CleanRaw(string text) => CleanMarkdown(text).Trim('`').Trim();
+
+    internal static Match FindOpen(string content) => OpenTag.Match(content);
 
     private static void AddText(List<ExpressPart> parts, string text)
     {
@@ -79,13 +81,14 @@ internal static class ExpressBlockLexer
             parts.Add(new ExpressPart(cleaned));
     }
 
-    private static (int Start, int End)? ScanBlock(string content, int start)
+    internal static (int Start, int End)? ScanBlock(string content, int start)
     {
         var index = start;
         var end = content.Length;
         var state = ScanState.Block;
         var delimiter = string.Empty;
         var triple = false;
+        var raw = false;
         while (index < end)
         {
             switch (state)
@@ -97,6 +100,7 @@ internal static class ExpressBlockLexer
                     var current = content[index];
                     if (current == '"')
                     {
+                        raw = IsRawString(content, index);
                         if (index + 2 < end && content[index + 1] == '"' && content[index + 2] == '"')
                         {
                             delimiter = "\"\"\"";
@@ -132,7 +136,7 @@ internal static class ExpressBlockLexer
                     index++;
                     break;
                 case ScanState.String:
-                    if (content[index] == '\\')
+                    if (!raw && content[index] == '\\')
                     {
                         index += 2;
                         continue;
@@ -171,6 +175,10 @@ internal static class ExpressBlockLexer
 
         return null;
     }
+
+    internal static bool IsRawString(string text, int quote) =>
+        quote > 0 && text[quote - 1] is 'r' or 'R' &&
+        (quote < 2 || !(char.IsLetterOrDigit(text[quote - 2]) || text[quote - 2] == '_'));
 
     private enum ScanState
     {

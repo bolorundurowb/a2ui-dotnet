@@ -39,32 +39,60 @@ internal sealed class ExpressCompiler
 
     /// <summary>Compiles a block of Express text into messages, in the order of the statements that produce them.</summary>
     internal List<PlainMap> Compile(string text, string surfaceId)
+        => CompileUnits(text, surfaceId).SelectMany(unit => unit.Messages).ToList();
+
+    internal sealed record CompilationUnit(string? SurfaceId, List<PlainMap> Messages, List<PlainMap> DataUpdates,
+        Dictionary<string, string>? VariableIds = null);
+
+    internal List<CompilationUnit> CompileUnits(string text, string surfaceId, bool preview = false,
+        Func<string, bool>? surfaceExists = null)
     {
-        var context = new Context();
+        var context = new Context { Preview = preview };
         var statements = ExpressSyntax.Parse(text);
         var units = BuildUnits(statements, surfaceId);
-        if (units.Count == 0)
+        if (units.Count == 0 && !preview)
             throw UndefinedRoot();
 
-        var messages = new List<PlainMap>();
+        var compiled = new List<CompilationUnit>();
+        var created = new HashSet<string>(StringComparer.Ordinal);
+        var deleted = new HashSet<string>(StringComparer.Ordinal);
         foreach (var unit in units)
         {
             switch (unit)
             {
                 case DeleteUnit delete:
-                    messages.Add(Message("deleteSurface", new PlainMap { ["surfaceId"] = delete.SurfaceId }));
+                    compiled.Add(new(delete.SurfaceId, [Message("deleteSurface", new PlainMap { ["surfaceId"] = delete.SurfaceId })], []));
+                    created.Remove(delete.SurfaceId);
+                    deleted.Add(delete.SurfaceId);
                     break;
                 case StandaloneUnit standalone:
-                    messages.Add(CompileStandaloneCall(standalone, context));
+                    try
+                    {
+                        compiled.Add(new(null, [CompileStandaloneCall(standalone, context)], []));
+                    }
+                    catch (ExpressException error) when (preview && error.Unresolved)
+                    {
+                        compiled.Add(new(null, [], []));
+                    }
                     break;
                 case SurfaceScope scope:
-                    messages.AddRange(CompileScope(scope, context));
+                    var exists = created.Contains(scope.SurfaceId) ||
+                        !deleted.Contains(scope.SurfaceId) && surfaceExists?.Invoke(scope.SurfaceId) == true;
+                    var variableIds = surfaceExists is null ? null : new Dictionary<string, string>(StringComparer.Ordinal);
+                    var messages = CompileScope(scope, context, variableIds, exists, out var updates);
+                    compiled.Add(new(scope.SurfaceId, messages, updates, variableIds));
+                    if (messages.Count > 0 && messages[0].ContainsKey("createSurface"))
+                        created.Add(scope.SurfaceId);
                     break;
             }
         }
 
-        return messages;
+        return compiled;
     }
+
+    internal string? ComponentProperty(string name, int position) =>
+        _helperList.FirstOrDefault(helper => helper.Components.ContainsKey(name))?
+            .GetComponentProperties(name).ElementAtOrDefault(position);
 
     private static PlainMap Message(string operation, PlainMap body) =>
         new() { ["version"] = WireMessage.Version, [operation] = body };
@@ -75,6 +103,8 @@ internal sealed class ExpressCompiler
 
     private sealed class Context
     {
+        internal bool Preview { get; init; }
+
         internal List<PlainMap> ExtraComponents { get; set; } = [];
 
         internal int InlineCounter { get; set; }
@@ -521,15 +551,29 @@ internal sealed class ExpressCompiler
         }
     }
 
-    private List<PlainMap> CompileComponents(SurfaceScope scope, Context context)
+    private List<PlainMap> CompileComponents(SurfaceScope scope, Context context, Dictionary<string, string>? variableIds)
     {
         SeedComponentIds(scope, context);
         var compiled = new List<PlainMap>();
         foreach (var (name, value) in scope.RawSymbols)
         {
-            var component = CompileComponent(name, value, scope.RawSymbols, context);
+            PlainMap? component;
+            var inlineCounter = context.InlineCounter;
+            try
+            {
+                component = CompileComponent(name, value, scope.RawSymbols, context);
+            }
+            catch (ExpressException error) when (context.Preview && error.Unresolved)
+            {
+                foreach (var extra in context.ExtraComponents)
+                    context.UsedIds.Remove((string)extra["id"]!);
+                context.ExtraComponents.Clear();
+                context.InlineCounter = inlineCounter;
+                continue;
+            }
             if (component is not { Count: > 0 })
                 continue;
+            variableIds?.Add(name, (string)component["id"]!);
             compiled.Add(component);
             compiled.AddRange(context.ExtraComponents);
             context.ExtraComponents = [];
@@ -538,21 +582,32 @@ internal sealed class ExpressCompiler
         return compiled;
     }
 
-    private List<PlainMap> CompileScope(SurfaceScope scope, Context context)
+    private List<PlainMap> CompileScope(SurfaceScope scope, Context context, Dictionary<string, string>? variableIds, bool surfaceExists,
+        out List<PlainMap> dataUpdates)
     {
-        var components = CompileComponents(scope, context);
+        var components = CompileComponents(scope, context, variableIds);
         var surfaceId = scope.SurfaceId;
         var isCreate = !scope.IsUpdate && components.Any(component => component.Get("id") as string == "root");
+        dataUpdates = [];
+        if (context.Preview && !scope.IsUpdate && !isCreate && !surfaceExists)
+            return [];
 
         if (!isCreate)
         {
             if (scope.Extensions is not null)
                 throw Invalid("surface() extensions require a surface-creating scope with a root component.");
-            var dataUpdates = new List<PlainMap>();
             foreach (var (path, value) in scope.DataPathAssignments)
             {
                 var pointer = ToJsonPointer(path);
-                var compiledValue = CompileValue(value, scope.RawSymbols, context);
+                object? compiledValue;
+                try
+                {
+                    compiledValue = CompileValue(value, scope.RawSymbols, context);
+                }
+                catch (ExpressException error) when (context.Preview && error.Unresolved)
+                {
+                    continue;
+                }
                 if (pointer == "/" && compiledValue is not PlainMap)
                     throw Invalid("Cannot assign a non-map value to the root data path '$/'.");
                 dataUpdates.Add(Message("updateDataModel", new PlainMap
@@ -565,7 +620,7 @@ internal sealed class ExpressCompiler
 
             if (components.Count == 0)
             {
-                if (dataUpdates.Count > 0)
+                if (dataUpdates.Count > 0 || context.Preview)
                     return dataUpdates;
                 throw UndefinedRoot();
             }
@@ -586,7 +641,25 @@ internal sealed class ExpressCompiler
 
         var dataModel = new PlainMap();
         foreach (var (path, value) in scope.DataPathAssignments)
-            SetNestedPath(dataModel, path, CompileValue(value, scope.RawSymbols, context));
+        {
+            object? compiledValue;
+            try
+            {
+                compiledValue = CompileValue(value, scope.RawSymbols, context);
+            }
+            catch (ExpressException error) when (context.Preview && error.Unresolved)
+            {
+                continue;
+            }
+            SetNestedPath(dataModel, path, compiledValue);
+            if (variableIds is not null)
+                dataUpdates.Add(Message("updateDataModel", new PlainMap
+                {
+                    ["surfaceId"] = surfaceId,
+                    ["path"] = ToJsonPointer(path),
+                    ["value"] = compiledValue,
+                }));
+        }
 
         var create = new PlainMap { ["surfaceId"] = surfaceId };
         if (_helperList.Count == 1)
@@ -1129,7 +1202,7 @@ internal sealed class ExpressCompiler
         if (!symbols.TryGetValue(name, out var symbolValue))
         {
             if (!allowComponentReference)
-                throw Invalid($"Variable '{name}' is not assigned in surface.");
+                throw new ExpressException("ValidationError", $"Variable '{name}' is not assigned in surface.", unresolved: true);
             return name;
         }
 
@@ -1197,17 +1270,28 @@ internal sealed class ExpressCompiler
             var previousExtras = context.ExtraComponents;
             context.ExtraComponents = [];
             // The inline component resolves its own catalog; its children and calls are each resolved on their own.
-            var compiledInline = CompileComponent(inlineId, node, symbols, context);
-            var childExtras = context.ExtraComponents;
-            context.ExtraComponents = previousExtras;
-            if (compiledInline is { Count: > 0 })
+            try
             {
-                context.ExtraComponents.Add(compiledInline);
-                context.ExtraComponents.AddRange(childExtras);
-                return compiledInline.Get("id");
+                var compiledInline = CompileComponent(inlineId, node, symbols, context);
+                if (compiledInline is { Count: > 0 })
+                {
+                    previousExtras.Add(compiledInline);
+                    previousExtras.AddRange(context.ExtraComponents);
+                    return compiledInline.Get("id");
+                }
+                return inlineId;
             }
-
-            return inlineId;
+            catch (ExpressException error) when (context.Preview && error.Unresolved)
+            {
+                context.UsedIds.Remove(actualId);
+                foreach (var extra in context.ExtraComponents)
+                    context.UsedIds.Remove((string)extra["id"]!);
+                throw;
+            }
+            finally
+            {
+                context.ExtraComponents = previousExtras;
+            }
         }
 
         var (helper, writeCatalogId) = Resolve("function", name, catalogId, $"Call '{name}'", "function");
