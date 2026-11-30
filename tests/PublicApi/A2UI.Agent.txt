@@ -298,6 +298,10 @@ M A2UI.Agent.DirectJsonResponsePart.set_Messages [Public, HideBySig, SpecialName
 M A2UI.Agent.DirectJsonResponsePart.set_Text [Public, HideBySig, SpecialName] -> System.Void (System.String? value [None])
 M A2UI.Agent.DirectJsonStream.Read [Public, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.String chunk [None], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Agent.StreamPart]& parts [Out], System.Boolean final [Optional, HasDefault] = False, System.Threading.CancellationToken cancellationToken [Optional, HasDefault] = )
 M A2UI.Agent.DirectJsonStream.get_InBlock [Public, HideBySig, SpecialName] -> System.Boolean ()
+M A2UI.Agent.Experimental.Atom.Compile [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.String source [None], A2UI.Core.CatalogRegistry catalogs [None], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]& messages [Out])
+M A2UI.Agent.Experimental.Atom.Decompile [Public, Static, HideBySig] -> System.String (System.Collections.Generic.IEnumerable`1[T][A2UI.Core.WireMessage] messages [None], A2UI.Core.CatalogRegistry catalogs [None])
+M A2UI.Agent.Experimental.Elemental.Compile [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.String source [None], A2UI.Core.CatalogRegistry catalogs [None], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]& messages [Out])
+M A2UI.Agent.Experimental.Elemental.Decompile [Public, Static, HideBySig] -> System.String (System.Collections.Generic.IEnumerable`1[T][A2UI.Core.WireMessage] messages [None], A2UI.Core.CatalogRegistry catalogs [None])
 M A2UI.Agent.Express.Compile [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.String raw [None], A2UI.Core.CatalogRegistry catalogs [None], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]& messages [Out], System.String surfaceId [Optional, HasDefault] = "default_surface")
 M A2UI.Agent.Express.Decompile [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.Collections.Generic.IEnumerable`1[T][A2UI.Core.WireMessage] messages [None], A2UI.Core.CatalogRegistry catalogs [None], System.String& text [Out])
 M A2UI.Agent.Express.HasFormatContent [Public, Static, HideBySig] -> System.Boolean (System.String content [None], System.Boolean complete [Optional, HasDefault] = False)
@@ -652,6 +656,8 @@ T A2UI.Agent.DirectJsonPart [Public, Sealed, BeforeFieldInit] : System.Object [S
 T A2UI.Agent.DirectJsonPrompt [Public, Sealed, BeforeFieldInit] : System.Object [A2UI.Agent.IAgentPrompt]
 T A2UI.Agent.DirectJsonResponsePart [Public, Sealed, BeforeFieldInit] : System.Object [System.IEquatable`1[A2UI.Agent.DirectJsonResponsePart]]
 T A2UI.Agent.DirectJsonStream [Public, Sealed, BeforeFieldInit] : System.Object []
+T A2UI.Agent.Experimental.Atom [Public, Abstract, Sealed, BeforeFieldInit] : System.Object []
+T A2UI.Agent.Experimental.Elemental [Public, Abstract, Sealed, BeforeFieldInit] : System.Object []
 T A2UI.Agent.Express [Public, Abstract, Sealed, BeforeFieldInit] : System.Object []
 T A2UI.Agent.ExpressPart [Public, Sealed, BeforeFieldInit] : System.Object [System.IEquatable`1[A2UI.Agent.ExpressPart]]
 T A2UI.Agent.ExpressPrompt [Public, Sealed, BeforeFieldInit] : System.Object [A2UI.Agent.IAgentPrompt]

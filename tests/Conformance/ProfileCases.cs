@@ -16,8 +16,6 @@ internal static class ProfileCases
             "test_express_snippet_omits_system_functions_before_v1_0") => ("excluded", Legacy),
         ("conformance/agent/direct_json/scaling.yaml", _) when id.EndsWith("_v09", StringComparison.Ordinal) =>
             ("excluded", Legacy),
-        ("conformance/agent/atom/compiler.yaml" or "conformance/agent/elemental/compiler.yaml", _) =>
-            ("excluded", "This experimental Python-only inference format is outside the stable profile."),
         _ => null
     };
 }

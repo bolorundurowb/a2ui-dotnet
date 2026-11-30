@@ -28,7 +28,7 @@ The first turn negotiates capabilities, creates the form and sends separate comp
 The stable release requires every applicable case to pass in the pinned
 correctness and scaling inventories. An exclusion has a specific profile or
 fixture reason. Pending cases stay applicable and block the release. The first
-stable profile excludes legacy A2UI v0.x, the experimental Atom and Elemental
+stable profile excludes legacy A2UI v0.x and the experimental Atom and Elemental
 inference formats. All six pinned streamed-answer cases pass through
 `RequestProcessor.OpenStreamedAnswer` using a headless `RendererState`.
 
@@ -39,10 +39,10 @@ Each case counts once in the run mode that applies to it.
 | Suite and run | Passed | Failed | Pending | Excluded | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Core correctness | 613 | 0 | 0 | 249 | 862 |
-| Agent correctness | 782 | 0 | 0 | 283 | 1,065 |
+| Agent correctness | 797 | 0 | 0 | 268 | 1,065 |
 | Core scaling | 2 | 0 | 0 | 1 | 3 |
 | Agent scaling | 7 | 0 | 0 | 1 | 8 |
-| **Total** | **1,404** | **0** | **0** | **534** | **1,938** |
+| **Total** | **1,419** | **0** | **0** | **519** | **1,938** |
 
 The 1.0 badge includes 1,466 cases, including the shared data model and
 path-resolution cases. Of those, 1,404 pass and 62 are excluded. The message processor harness adapts
@@ -64,6 +64,17 @@ streaming cases filed in the upstream legacy suite. The correctness and
 scaling reports carry the reason for each exclusion.
 
 Run the release check using both reports. [Conformance commands](../CONTRIBUTING.md#pinned-conformance-and-schema-comparison)
+
+## Experimental inference formats
+
+`A2UI.Agent.Experimental.Atom` and `A2UI.Agent.Experimental.Elemental` expose
+opt-in batch `Compile` and `Decompile` APIs for unwrapped inference blocks.
+Both emit and validate A2UI 1.0 messages through the existing SDK. The pinned
+Atom suite passes all seven cases and the Elemental suite passes all eight,
+including decompile round trips and diagnostics for unknown components. These
+cases cover nested surface creation, data model updates and surface deletion.
+This verification covers the pinned batch fixtures. The Python peer also has
+prompt generation, response framing and notation extensions beyond these fixtures.
 
 ## Core catalog verification
 
