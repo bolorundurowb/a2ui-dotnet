@@ -141,14 +141,18 @@ try {
 }
 ```
 
-The conformance workflow uploads both case reports and a refreshed badge.
-The badge counts each upstream case once and includes pending and excluded cases in the
-total. The badge colour reflects the percentage passing, with bands starting
-at 50%, 80%, 90% and 100%. When a change affects conformance counts, include the refreshed SVG
-in the same PR. To regenerate it locally from the reports above, run:
+The conformance workflow uploads the case reports and three profile badges.
+Each badge counts cases assigned to that profile once across correctness and
+scaling. Exclusions remain in the denominator and are not counted as passing.
+The profiles are A2UI 1.0, A2UI 0.9.1 (including its accepted `v0.9` wire
+version), and the experimental Atom/Elemental formats. When a change affects
+conformance counts, refresh the corresponding badge SVGs in the same PR. To
+regenerate them locally from the reports above, run:
 
 ```powershell
-./scripts/New-ConformanceBadge.ps1 artifacts/conformance.json artifacts/conformance-scaling.json docs/conformance-badge.svg
+./scripts/New-ConformanceBadge.ps1 artifacts/conformance.json artifacts/conformance-scaling.json docs/conformance-1.0-badge.svg -ConformanceProfile 1.0
+./scripts/New-ConformanceBadge.ps1 artifacts/conformance.json artifacts/conformance-scaling.json docs/conformance-0.9.1-badge.svg -ConformanceProfile 0.9.1
+./scripts/New-ConformanceBadge.ps1 artifacts/conformance.json artifacts/conformance-scaling.json docs/conformance-experimental-badge.svg -ConformanceProfile experimental
 ```
 
 Before publishing a stable release, check both reports against the pinned
@@ -157,7 +161,7 @@ pending features and timing failures. The ordinary CI report keeps these
 results visible while the remaining stable features are in development.
 
 ```powershell
-./scripts/New-ConformanceBadge.ps1 artifacts/conformance.json artifacts/conformance-scaling.json artifacts/conformance-badge.svg -RequireReleasePass
+./scripts/New-ConformanceBadge.ps1 artifacts/conformance.json artifacts/conformance-scaling.json artifacts/conformance-1.0-badge.svg -ConformanceProfile 1.0 -RequireReleasePass
 ```
 
 To verify Express streaming parity, use the upstream conformance harness from

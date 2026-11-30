@@ -5,7 +5,9 @@
 # A2UI for .NET
 
 [![Build](https://github.com/bolorundurowb/a2ui-dotnet/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/bolorundurowb/a2ui-dotnet/actions/workflows/build.yml)
-[![Upstream conformance](docs/conformance-badge.svg)](https://github.com/bolorundurowb/a2ui-dotnet/actions/workflows/conformance.yml)
+[![A2UI 1.0 conformance](docs/conformance-1.0-badge.svg)](https://github.com/bolorundurowb/a2ui-dotnet/actions/workflows/conformance.yml)
+[![A2UI 0.9.1 conformance](docs/conformance-0.9.1-badge.svg)](https://github.com/bolorundurowb/a2ui-dotnet/actions/workflows/conformance.yml)
+[![Experimental conformance](docs/conformance-experimental-badge.svg)](https://github.com/bolorundurowb/a2ui-dotnet/actions/workflows/conformance.yml)
 
 </div>
 
@@ -13,7 +15,7 @@ A community project for building [A2UI](https://a2ui.org/) (Agent-to-User Interf
 
 ## Project status
 
-The conformance badge shows the passing correctness and scaling cases out of the full pinned upstream Core and Agent inventory, including excluded cases in the total.
+The badges show passing correctness and scaling cases for A2UI 1.0, A2UI 0.9.1 and experimental Atom/Elemental formats. Each badge includes excluded cases in its denominator without counting them as passing. The conformance workflow publishes the generated profile badges with each run.
 
 The packable SDK projects target `net8.0`. The [stable release profile](docs/compatibility.md) lists planned A2UI 1.0 coverage and verification status. See the [contribution guide](CONTRIBUTING.md#build-and-verify) for build and package smoke commands.
 

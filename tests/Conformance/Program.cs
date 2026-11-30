@@ -51,13 +51,13 @@ foreach (var suite in new[] { "core", "agent" })
                 !id.EndsWith("_v09", StringComparison.Ordinal) || path == "conformance/agent/express/scaling.yaml");
             if (isScaling != scaling)
             {
-                results.Add(new(suite, path, id, version, "excluded", "Run mode excludes this case."));
+                results.Add(new(suite, path, id, version, GetProfile(path, version, test), "excluded", "Run mode excludes this case."));
                 continue;
             }
 
             if (ProfileCases.Classify(path, id) is { } classification)
             {
-                results.Add(new(suite, path, id, version, classification.Status, classification.Reason));
+                results.Add(new(suite, path, id, version, GetProfile(path, version, test), classification.Status, classification.Reason));
                 continue;
             }
 
@@ -131,7 +131,7 @@ foreach (var suite in new[] { "core", "agent" })
                 _ => Unclassified
             };
             if (reason is not null)
-                results.Add(new(suite, path, id, version, reason == Unclassified ? "fail" : "excluded", reason));
+                results.Add(new(suite, path, id, version, GetProfile(path, version, test), reason == Unclassified ? "fail" : "excluded", reason));
             else
             {
                 try
@@ -173,11 +173,11 @@ foreach (var suite in new[] { "core", "agent" })
                         FunctionCases.Run(assets, test);
                     else
                         CoreCases.Run(path, test, assets);
-                    results.Add(new(suite, path, id, version, "pass", null));
+                    results.Add(new(suite, path, id, version, GetProfile(path, version, test), "pass", null));
                 }
                 catch (Exception failure)
                 {
-                    results.Add(new(suite, path, id, version, "fail", failure.Message));
+                    results.Add(new(suite, path, id, version, GetProfile(path, version, test), "fail", failure.Message));
                 }
             }
         }
@@ -187,10 +187,11 @@ foreach (var suite in new[] { "core", "agent" })
 foreach (var (file, skip, failure) in ExpressCases.RunGoldenCorpus(assets, run: !scaling))
     {
         var status = skip is not null ? "excluded" : failure is null ? "pass" : "fail";
-        results.Add(new("agent", file, "test_express_specification_round_trip_" + Path.GetFileNameWithoutExtension(file), null, status, skip ?? failure?.Message));
+        results.Add(new("agent", file, "test_express_specification_round_trip_" + Path.GetFileNameWithoutExtension(file), null,
+            "1.0", status, skip ?? failure?.Message));
     }
 
-File.WriteAllText(args[1], JsonSerializer.Serialize(new { inventoryVersion = 1, revision, scaling, results },
+File.WriteAllText(args[1], JsonSerializer.Serialize(new { inventoryVersion = 2, revision, scaling, results },
     new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true }));
 foreach (var group in results.GroupBy(result => (result.Suite, result.Status)))
     Console.WriteLine($"{group.Key.Suite} {group.Key.Status}: {group.Count()}");
@@ -200,6 +201,31 @@ return results.Any(result => result.Status == "fail") ? 1 : 0;
 static string? ReadString(JsonElement value, string key) =>
     value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var property)
     && property.ValueKind == JsonValueKind.String ? property.GetString() : null;
+
+static string GetProfile(string path, string? version, JsonElement test)
+{
+    if (path.StartsWith("conformance/agent/atom/", StringComparison.Ordinal) ||
+        path.StartsWith("conformance/agent/elemental/", StringComparison.Ordinal))
+        return "experimental";
+
+    if (path == "conformance/core/actions.yaml" && ReadString(test, "name") is
+        "test_action_event_with_data_binding" or "test_action_event_with_relative_scope" or "test_action_direct_name_shorthand")
+        return "0.9.1";
+
+    var json = test.GetRawText();
+    if (version is "v0.8" or "0.8" || json.Contains("v0.8", StringComparison.Ordinal) ||
+        json.Contains("v0_8", StringComparison.Ordinal) || json.Contains("_v08", StringComparison.Ordinal))
+        return "other";
+
+    if (path.StartsWith("conformance/agent/legacy/", StringComparison.Ordinal) ||
+        version is "v0.9" or "v0.9.1" or "0.9" or "0.9.1" ||
+        json.Contains("v0.9", StringComparison.Ordinal) || json.Contains("v0_9", StringComparison.Ordinal) ||
+        json.Contains("_v09", StringComparison.Ordinal) || json.Contains("before_v1_0", StringComparison.Ordinal) ||
+        json.Contains("before_v1_", StringComparison.Ordinal))
+        return "0.9.1";
+
+    return "1.0";
+}
 
 static JsonElement ToJson(object? value) => JsonSerializer.SerializeToElement(Normalize(value), new JsonSerializerOptions { MaxDepth = 256, NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals });
 
@@ -211,4 +237,4 @@ static object? Normalize(object? value) => value switch
     _ => value
 };
 
-sealed record CaseResult(string Suite, string File, string Id, string? Version, string Status, string? Reason);
+sealed record CaseResult(string Suite, string File, string Id, string? Version, string Profile, string Status, string? Reason);

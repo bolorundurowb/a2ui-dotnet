@@ -3,21 +3,26 @@ param(
     [Parameter(Mandatory)][string]$CorrectnessReport,
     [Parameter(Mandatory)][string]$ScalingReport,
     [Parameter(Mandatory)][string]$OutputPath,
+    [Parameter(Mandatory)][ValidateSet('1.0', '0.9.1', 'experimental')][string]$ConformanceProfile,
     [switch]$RequireReleasePass
 )
 
 $ErrorActionPreference = 'Stop'
 $correctness = Get-Content -Raw -LiteralPath $CorrectnessReport | ConvertFrom-Json
 $scaling = Get-Content -Raw -LiteralPath $ScalingReport | ConvertFrom-Json
-$total = $correctness.results.Count
+$inventoryTotal = $correctness.results.Count
 if ($correctness.scaling -ne $false -or $scaling.scaling -ne $true -or
     !$correctness.revision -or $correctness.revision -cne $scaling.revision -or
-    $total -eq 0 -or $total -ne $scaling.results.Count) {
+    $inventoryTotal -eq 0 -or $inventoryTotal -ne $scaling.results.Count) {
     throw 'Expected correctness and scaling reports for the same upstream inventory.'
 }
 
 if ($RequireReleasePass) {
-    if ($correctness.inventoryVersion -ne 1 -or $scaling.inventoryVersion -ne 1) {
+    if ($ConformanceProfile -ne '1.0') {
+        throw 'The stable release gate applies only to the A2UI 1.0 profile.'
+    }
+
+    if ($correctness.inventoryVersion -ne 2 -or $scaling.inventoryVersion -ne 2) {
         throw 'Regenerate both reports with the current conformance runner before checking release readiness.'
     }
 
@@ -31,12 +36,19 @@ if ($RequireReleasePass) {
 $passed = 0
 $failed = 0
 $pending = 0
-for ($index = 0; $index -lt $total; $index++) {
+$excluded = 0
+$total = 0
+for ($index = 0; $index -lt $inventoryTotal; $index++) {
     $case = $correctness.results[$index]
     $timingCase = $scaling.results[$index]
     if ($case.suite -cne $timingCase.suite -or $case.file -cne $timingCase.file -or $case.id -cne $timingCase.id) {
         throw "Conformance inventories differ at row $index."
     }
+
+    if ($case.profile -cne $timingCase.profile) {
+        throw "Conformance profiles differ at row $index."
+    }
+    if ($case.profile -cne $ConformanceProfile) { continue }
 
     if ($RequireReleasePass) {
         $correctnessSkipped = $case.status -eq 'excluded' -and $case.reason -ceq 'Run mode excludes this case.'
@@ -58,9 +70,13 @@ for ($index = 0; $index -lt $total; $index++) {
         $pending++
     } elseif ($case.status -eq 'pass' -or $timingCase.status -eq 'pass') {
         $passed++
+    } else {
+        $excluded++
     }
+    $total++
 }
 
+if ($total -eq 0) { throw "No conformance cases were assigned to profile $ConformanceProfile." }
 $passRate = 100.0 * $passed / $total
 $color = if ($passRate -lt 50) {
     '#a4262c'
@@ -74,23 +90,29 @@ $color = if ($passRate -lt 50) {
     '#237438'
 }
 $message = "$passed / $total passing"
-$labelWidth = 140
+$label = switch ($ConformanceProfile) {
+    '1.0' { 'A2UI 1.0 conformance' }
+    '0.9.1' { 'A2UI 0.9.1 conformance' }
+    'experimental' { 'experimental conformance' }
+}
+$labelWidth = 10 + 7 * $label.Length
 $messageWidth = 12 + 7 * $message.Length
 $width = $labelWidth + $messageWidth
 $messageCenter = $labelWidth + [int]($messageWidth / 2)
+$labelCenter = [int]($labelWidth / 2)
 @"
 <svg xmlns="http://www.w3.org/2000/svg" width="$width" height="20" role="img" aria-labelledby="title">
-  <title id="title">Upstream conformance $message</title>
+  <title id="title">$label $message, $excluded excluded</title>
   <rect width="$width" height="20" rx="3" fill="$color"/>
   <path d="M3 0H$labelWidth V20H3a3 3 0 0 1-3-3V3a3 3 0 0 1 3-3Z" fill="#444"/>
   <g fill="#fff" font-family="Verdana, sans-serif" font-size="11" text-anchor="middle">
-    <text x="70" y="14">upstream conformance</text>
+    <text x="$labelCenter" y="14">$label</text>
     <text x="$messageCenter" y="14">$message</text>
   </g>
 </svg>
 "@ | Set-Content -LiteralPath $OutputPath -Encoding utf8
 
-"$passed of $total upstream cases passed, $failed failed, $pending are pending, and $($total - $passed - $failed - $pending) were excluded."
+"${ConformanceProfile}: $passed of $total cases passed, $failed failed, $pending pending, $excluded excluded."
 if ($RequireReleasePass -and ($failed -gt 0 -or $pending -gt 0)) {
     throw "Release conformance requires all applicable cases to pass. Resolve $failed failures and $pending pending cases."
 }
