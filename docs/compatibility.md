@@ -45,6 +45,17 @@ Each case counts once in the run mode that applies to it.
 
 Run the release check using both reports. [Conformance commands](../CONTRIBUTING.md#pinned-conformance-and-schema-comparison)
 
+## Experimental inference formats
+
+`A2UI.Agent.Experimental.Atom` and `A2UI.Agent.Experimental.Elemental` expose
+opt-in batch `Compile` and `Decompile` APIs for unwrapped inference blocks.
+Both emit and validate A2UI 1.0 messages through the existing SDK. The pinned
+Atom suite passes all seven cases and the Elemental suite passes all eight,
+including decompile round trips and diagnostics for unknown components. These
+cases cover nested surface creation, data model updates and surface deletion.
+This verification covers the pinned batch fixtures. The Python peer also has
+prompt generation, response framing and notation extensions beyond these fixtures.
+
 ## Core catalog verification
 
 The earlier catalogue verification run against upstream revision `d63fd4306da7c3ffb0c8d2b5d5ef5d4507605dbe` passed 595 Core and 689 Agent cases on .NET 8.0.34 for Windows x64. It recorded 268 Core and 308 Agent exclusions, with 2 Core and 76 Agent cases pending and no failures. The Core run includes all ten composition cases, the additional validator and recursion cases, and the out-of-scope `@index` check. The Agent total includes all four skill export cases in `conformance/agent/skill.yaml`.
