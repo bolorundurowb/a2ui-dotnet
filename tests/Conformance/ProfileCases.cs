@@ -22,9 +22,6 @@ internal static class ProfileCases
             ("excluded", "The optional agent-renderer streamed answer is outside the first stable profile (#75)."),
         ("conformance/agent/express/response_streaming.yaml", _) =>
             ("pending", "Incremental Express response streaming is tracked in #33."),
-        ("conformance/core/actions.yaml", "test_action_function_call_local_mutation_no_event_dispatched" or
-            "test_action_function_call_execution_error") when OutboundCases.ExclusionReason(path, id) is not null =>
-            ("pending", "The conformance adapter for registered host effects is tracked in #25."),
         _ => null
     };
 }
