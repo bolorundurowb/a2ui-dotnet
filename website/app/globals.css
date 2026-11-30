@@ -1,0 +1,153 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: #faf8f3;
+  --foreground: #1d1c24;
+  --card: #fffdf9;
+  --muted: #f1eee5;
+  --muted-foreground: #5d5a66;
+  --border: #e3ddd0;
+  --primary: #4338ca;
+  --primary-foreground: #ffffff;
+  --accent-soft: #ebeafa;
+  --success: #0b7566;
+  --warning: #a4491a;
+  --code: #f4f1e8;
+  --ring: #4338ca;
+}
+
+.dark {
+  --background: #0d0d11;
+  --foreground: #ecebf2;
+  --card: #131318;
+  --muted: #1a1a21;
+  --muted-foreground: #a7a5b2;
+  --border: #27272f;
+  --primary: #a5a8ff;
+  --primary-foreground: #0d0d11;
+  --accent-soft: #1b1b3a;
+  --success: #4fd1b8;
+  --warning: #f2a27c;
+  --code: #121217;
+  --ring: #a5a8ff;
+}
+
+@theme inline {
+  --font-sans: var(--font-hanken), 'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-code: var(--code);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5rem;
+    -webkit-text-size-adjust: 100%;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    * {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    text-rendering: optimizeLegibility;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  ::selection {
+    background: var(--accent-soft);
+  }
+}
+
+/* Syntax highlighting: Shiki emits both theme colours as CSS variables. */
+.shiki,
+.shiki span {
+  color: var(--shiki-light);
+  background: transparent !important;
+}
+.dark .shiki,
+.dark .shiki span {
+  color: var(--shiki-dark);
+}
+.shiki {
+  margin: 0;
+  padding: 1rem 1.125rem;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  width: max-content;
+  min-width: 100%;
+  tab-size: 4;
+}
+.shiki code {
+  display: grid;
+  font-family: inherit;
+}
+
+/* Annotated hero message */
+.msg .shiki {
+  padding: 0.875rem 0;
+}
+.msg .line {
+  display: inline-block;
+  min-width: 100%;
+  padding: 0 1.125rem 0 2.5rem;
+  position: relative;
+  border-left: 2px solid transparent;
+  transition: background-color 120ms;
+}
+.msg .line[data-ann]::before {
+  content: attr(data-n);
+  position: absolute;
+  left: 0.75rem;
+  top: 0.2rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 9999px;
+  background: var(--accent-soft);
+  color: var(--primary);
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.1rem;
+  text-align: center;
+}
+.msg[data-active='surface'] .line[data-ann='surface'],
+.msg[data-active='field'] .line[data-ann='field'],
+.msg[data-active='submit'] .line[data-ann='submit'] {
+  background: var(--accent-soft);
+  border-left-color: var(--primary);
+}
+.msg[data-active='surface'] .line[data-ann='surface']::before,
+.msg[data-active='field'] .line[data-ann='field']::before,
+.msg[data-active='submit'] .line[data-ann='submit']::before {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
