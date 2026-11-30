@@ -5,11 +5,13 @@
     <EmbeddedResource Include="Upstream/ExpressRulesV10.txt" />
     <EmbeddedResource Include="Upstream/ExpressRulesV09.txt" />
     <None Update="Upstream/LICENSE;Upstream/NOTICE.md" Pack="true" PackagePath="licenses/" />
+    <None Update="README.md" Pack="true" PackagePath="/" />
     <ProjectReference Include="..\A2UI.Core\A2UI.Core.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
     <Description>Provider-neutral A2UI Agent SDK for .NET.</Description>
+    <PackageTags>a2ui;agent-to-user-interface;ai-agent;llm;streaming;dotnet</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

@@ -14,7 +14,7 @@ Build a temporary package feed from a source checkout by running `./scripts/Test
 
 ```powershell
 dotnet new console --framework net8.0
-dotnet add package A2UI.Core --version 0.1.0-dev --source $feed
+dotnet add package A2UI.Core --version 1.0.0-preview.0 --source $feed
 ```
 
 Set `$feed` to the absolute path to the directory described above. For the Agent and RPC examples, install `A2UI.Agent` instead of `A2UI.Core`. Use the version in [SDK build properties](../../src/Directory.Build.props) if it differs from the example. Copy one C# example into `Program.cs` and run `dotnet run`. The SDK package version is independent of the A2UI wire version.

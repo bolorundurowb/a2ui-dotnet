@@ -2,11 +2,13 @@
 
   <PropertyGroup>
     <Description>Headless A2UI protocol and state engine for .NET.</Description>
+    <PackageTags>a2ui;agent-to-user-interface;renderer;data-binding;dotnet</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="A2UI.Agent" />
     <EmbeddedResource Include="Upstream/*.json" />
+    <None Update="README.md" Pack="true" PackagePath="/" />
     <None Update="Upstream/LICENSE;Upstream/NOTICE.md" Pack="true" PackagePath="licenses/" />
   </ItemGroup>
 </Project>
