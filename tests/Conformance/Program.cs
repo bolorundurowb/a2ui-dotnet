@@ -55,7 +55,7 @@ foreach (var suite in new[] { "core", "agent" })
                 continue;
             }
 
-            if (ProfileCases.Classify(path, id) is { } classification)
+            if (!IsSharedPathCase(path, test) && ProfileCases.Classify(path, id) is { } classification)
             {
                 results.Add(new(suite, path, id, version, GetProfile(path, version, test), classification.Status, classification.Reason));
                 continue;
@@ -82,6 +82,7 @@ foreach (var suite in new[] { "core", "agent" })
                 (_, "conformance/core/functions.yaml" or "conformance/core/index_function.yaml")
                     when FunctionCases.ExclusionReason(path, test) is { } why => why,
                 (_, "conformance/core/data_context.yaml") => null,
+                _ when IsSharedPathCase(path, test) => null,
                 (_, "conformance/core/accessibility.yaml") when id == "test_accessibility_v1_0_legacy_bare_accessibility_dual_read" =>
                     "The pinned 1.0 component schema requires @accessibility. Core does not accept the transitional bare spelling.",
                 (_, "conformance/core/accessibility.yaml") when id == "test_accessibility_implicit_label_inference" =>
@@ -99,7 +100,7 @@ foreach (var suite in new[] { "core", "agent" })
                 _ when !scaling && path == MacroCases.Path => null,
                 (_, BuilderCases.Path) when id.EndsWith("_v1_0", StringComparison.Ordinal) => null,
                 (_, BuilderCases.Path) => "Legacy protocol is outside the profile.",
-                (_, ExpressStreamCases.Path) => null,
+                (_, ExpressStreamCases.Path or StreamedAnswerCases.Path) => null,
                 _ when suite == "agent" && ExpressCases.ExclusionReason(path, test) is { } expressReason => expressReason,
                 _ when !scaling && suite == "agent" && ExpressCases.IsExpress(path, test) => null,
                 _ when !scaling && AgentCases.Supports(path, test) => null,
@@ -112,19 +113,16 @@ foreach (var suite in new[] { "core", "agent" })
                 (_, "conformance/core/message_processor_v1_0.yaml")
                     when id == "test_v10_get_renderer_data_model_filters_by_surface_protocol_version" =>
                     "The fixture creates a v0.9 surface alongside a 1.0 surface. Core supports only 1.0.",
+                (_, "conformance/core/message_processor_v1_0.yaml")
+                    when id == "test_v10_component_from_named_catalog_with_closed_schema_accepted" =>
+                    "The fixture's additionalProperties: false rejects the common envelope fields under the pinned allOf composition.",
                 (_, "conformance/core/message_processor_v1_0.yaml") when id is
                     "test_v10_component_catalog_override" or "test_v10_components_naming_catalogs_on_surface_without_default" or
-                    "test_v10_component_from_named_catalog_with_closed_schema_accepted" or
-                    "test_v10_component_update_without_catalog_id_on_surface_without_default_errors" or
-                    "test_v10_component_update_without_catalog_id_uses_surface_default" or
-                    "test_v10_component_naming_catalog_is_checked_against_that_catalog" or
                     "test_v10_update_components_mismatched_catalog_protocol_version_error" =>
                     "The fixture routes a component using bare catalogId. The pinned protocol uses @catalogId for component routing.",
-                (_, "conformance/core/message_processor_v1_0.yaml") when id is
-                    "test_v10_update_components_stores_component_metadata" or "test_v10_update_components_replaces_component_metadata" or
-                    "test_v10_update_components_omitted_metadata_clears_component_metadata" or
-                    "test_v10_inline_catalog_id_and_metadata_standard_only_beside_inline_id" =>
-                    "The fixture sends component metadata as bare metadata. The pinned protocol uses @metadata.",
+                (_, "conformance/core/message_processor_v1_0.yaml")
+                    when id == "test_v10_inline_catalog_id_and_metadata_standard_only_beside_inline_id" =>
+                    "The fixture expects transitional schema mixin inference from bare metadata and catalogId.",
                 (_, "conformance/core/reserved_keys.yaml") when id is
                     "test_escaped_doubled_at_unescaping" or "test_escaped_doubled_at_metadata_unescaping" =>
                     null,
@@ -150,6 +148,8 @@ foreach (var suite in new[] { "core", "agent" })
                         MacroCases.Run(test, document, assets);
                     else if (path == BuilderCases.Path)
                         BuilderCases.Run(test, assets);
+                    else if (path == StreamedAnswerCases.Path)
+                        StreamedAnswerCases.Run(test, assets);
                     else if (path == ExpressStreamCases.Path)
                         ExpressStreamCases.Run(test, assets);
                     else if (suite == "agent" && ExpressCases.IsExpress(path, test))
@@ -160,7 +160,7 @@ foreach (var suite in new[] { "core", "agent" })
                         OutboundCases.Run(path, test, assets);
                     else if (RpcCases.Handles(path))
                         RpcCases.Run(path, test);
-                    else if (path == "conformance/core/data_context.yaml")
+                    else if (path == "conformance/core/data_context.yaml" || IsSharedPathCase(path, test))
                         NodeCases.RunScope(test);
                     else if (path == "conformance/core/accessibility.yaml")
                         NodeCases.RunAccessibility(test);
@@ -202,14 +202,22 @@ static string? ReadString(JsonElement value, string key) =>
     value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var property)
     && property.ValueKind == JsonValueKind.String ? property.GetString() : null;
 
+static bool IsSharedPathCase(string path, JsonElement test) =>
+    path == "conformance/core/message_processor_v0_9.yaml" && ReadString(test, "action") == "resolve_path";
+
 static string GetProfile(string path, string? version, JsonElement test, bool exercised = false)
 {
+    if (path == "conformance/core/adapter_conformance.yaml" ||
+        path == "conformance/core/accessibility.yaml" &&
+        ReadString(test, "name") == "test_accessibility_implicit_label_inference")
+        return "renderer";
+
     if (path.StartsWith("conformance/agent/atom/", StringComparison.Ordinal) ||
         path.StartsWith("conformance/agent/elemental/", StringComparison.Ordinal))
         return "experimental";
 
     // These fixtures exercise the public data model API without a wire envelope.
-    if (path == DataModelCases.Path)
+    if (path == DataModelCases.Path || IsSharedPathCase(path, test))
         return "shared";
 
     // The current adapters exercise the 1.0 SDK, including rejection of legacy inputs.
