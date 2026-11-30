@@ -160,6 +160,33 @@ results visible while the remaining stable features are in development.
 ./scripts/New-ConformanceBadge.ps1 artifacts/conformance.json artifacts/conformance-scaling.json artifacts/conformance-badge.svg -RequireReleasePass
 ```
 
+To verify Express streaming parity, use the upstream conformance harness from
+the same revision as the fixtures. The two harnesses check the same per-chunk
+expectations for ordered text and messages, progressive updates, block state,
+and error categories. The commands below reuse the Python environment above.
+Run the Python test once with the released Agent and once with the pinned Agent
+source on `PYTHONPATH`.
+
+```powershell
+$revision = (Get-Content upstream/a2ui-baseline.json -Raw | ConvertFrom-Json).revision
+$upstream = 'artifacts/express-stream-upstream'
+git clone https://github.com/a2ui-project/a2ui.git $upstream
+git -C $upstream checkout --detach $revision
+& $peer -m pip install pytest
+dotnet run --project tests/Conformance -c Release -- $upstream artifacts/conformance.json
+
+$suite = Join-Path $upstream 'python/a2ui_agent/tests/conformance/test_conformance.py'
+$filter = 'test_response_streaming_conformance and test_express_stream and v1.0'
+& $peer -m pytest -q $suite -k $filter
+$previousPythonPath = $env:PYTHONPATH
+try {
+    $env:PYTHONPATH = Join-Path $upstream 'python/a2ui_agent/src'
+    & $peer -m pytest -q $suite -k $filter
+} finally {
+    $env:PYTHONPATH = $previousPythonPath
+}
+```
+
 ## SDK performance baseline
 
 Run the benchmark in Release on an otherwise idle machine. Select installed runtime versions with `dotnet --list-runtimes`. Run each runtime in its own process.
