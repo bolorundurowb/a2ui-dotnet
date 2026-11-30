@@ -178,7 +178,7 @@ A2UI 0.9.1 and other legacy wire versions remain outside the stable profile. Rec
 
 ## .NET package compatibility
 
-Both SDK packages target `net8.0` and have no third-party library dependencies. `A2UI.Agent` depends on `A2UI.Core`, and the package version `0.1.0-dev` is independent of the wire version. Public NuGet returned HTTP 404 for the candidate IDs `A2UI.Core` and `A2UI.Agent` on 22 November 2026. Confirm ownership and availability before publication.
+Both SDK packages target `net8.0` and have no third-party library dependencies. `A2UI.Agent` depends on `A2UI.Core`, and the shared package version is independent of the wire version. Public NuGet returned HTTP 404 for the candidate IDs `A2UI.Core` and `A2UI.Agent` on 22 November 2026. Confirm ownership and availability before publication.
 
 Release build and local package smoke verification ran on Windows x64 with SDK 11.0.100. The checks run the Core wire, catalog and session APIs from both packages in clean consumers with roll-forward disabled. The deployment matrix passed eight publish-and-run checks covering each package, both deployment modes, and .NET 8 and .NET 10 on Windows x64. The Agent deployment smoke includes Express prompts, skills, batch parsing and streaming. The deployment workflow runs the same matrix. [Clean deployment commands](../CONTRIBUTING.md#build-and-verify)
 
