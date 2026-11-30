@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
     <TargetFramework Condition="'$(SmokeFramework)' == ''">net8.0</TargetFramework>
     <TargetFramework Condition="'$(SmokeFramework)' != ''">$(SmokeFramework)</TargetFramework>
     <IsPackable>false</IsPackable>
@@ -8,15 +10,24 @@
     <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
     <TrimmerSingleWarn>false</TrimmerSingleWarn>
   </PropertyGroup>
-  <ItemGroup>
+  <ItemGroup Condition="'$(SmokePackage)' == ''">
     <ProjectReference Include="../../src/A2UI.Agent/A2UI.Agent.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SmokePackage)' != ''">
+    <PackageReference Include="$(SmokePackage)" Version="[$(SmokeVersion)]" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(SmokePackage)' != 'A2UI.Core'">
+    <DefineConstants>$(DefineConstants);AGENT_PACKAGE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(SmokePackage)' != 'A2UI.Core'">
     <TrimmerRootAssembly Include="A2UI.Agent" />
-    <TrimmerRootAssembly Include="A2UI.Core" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../PackageSmoke/CoreSmoke.cs" Link="CoreSmoke.cs" />
-    <Compile Include="../PackageSmoke/AgentSmoke.cs" Link="AgentSmoke.cs" />
-    <Compile Include="../PackageSmoke/DirectJsonStreamReference.cs" Link="DirectJsonStreamReference.cs" />
-    <Compile Include="../PackageSmoke/DirectJsonStreamDifferential.cs" Link="DirectJsonStreamDifferential.cs" />
+    <TrimmerRootAssembly Include="A2UI.Core" />
+    <Compile Include="../PackageSmoke/CoreSmoke.cs" Link="CoreSmoke.cs" Condition="'$(SmokePackage)' == ''" />
+    <Compile Include="../PackageSmoke/AgentSmoke.cs" Link="AgentSmoke.cs" Condition="'$(SmokePackage)' == ''" />
+    <Compile Include="../PackageSmoke/DirectJsonStreamReference.cs" Link="DirectJsonStreamReference.cs" Condition="'$(SmokePackage)' == ''" />
+    <Compile Include="../PackageSmoke/DirectJsonStreamDifferential.cs" Link="DirectJsonStreamDifferential.cs" Condition="'$(SmokePackage)' == ''" />
+    <Compile Remove="AgentSmoke.cs;DirectJsonStreamReference.cs;DirectJsonStreamDifferential.cs" Condition="'$(SmokePackage)' == 'A2UI.Core'" />
   </ItemGroup>
 </Project>

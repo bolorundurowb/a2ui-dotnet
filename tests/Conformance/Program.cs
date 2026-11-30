@@ -99,6 +99,7 @@ foreach (var suite in new[] { "core", "agent" })
                 _ when !scaling && path == MacroCases.Path => null,
                 (_, BuilderCases.Path) when id.EndsWith("_v1_0", StringComparison.Ordinal) => null,
                 (_, BuilderCases.Path) => "Legacy protocol is outside the profile.",
+                (_, ExpressStreamCases.Path) => null,
                 _ when suite == "agent" && ExpressCases.ExclusionReason(path, test) is { } expressReason => expressReason,
                 _ when !scaling && suite == "agent" && ExpressCases.IsExpress(path, test) => null,
                 _ when !scaling && AgentCases.Supports(path, test) => null,
@@ -149,6 +150,8 @@ foreach (var suite in new[] { "core", "agent" })
                         MacroCases.Run(test, document, assets);
                     else if (path == BuilderCases.Path)
                         BuilderCases.Run(test, assets);
+                    else if (path == ExpressStreamCases.Path)
+                        ExpressStreamCases.Run(test, assets);
                     else if (suite == "agent" && ExpressCases.IsExpress(path, test))
                         ExpressCases.Run(test, assets);
                     else if (suite == "agent")

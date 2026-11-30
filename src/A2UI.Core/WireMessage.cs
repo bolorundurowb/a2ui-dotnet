@@ -32,6 +32,11 @@ public sealed class WireMessage
         Envelope = envelope;
     }
 
+    // Used for cumulative stream previews assembled exclusively from
+    // already-validated header fields and validated JSON array entries.
+    internal static WireMessage FromValidatedArrayUpdate(string kind, string envelope) =>
+        new(WireDirection.AgentToRenderer, kind, ProtocolSchemas.Parse(envelope));
+
     /// <summary>The supported A2UI wire protocol version.</summary>
     public const string Version = "1.0";
 

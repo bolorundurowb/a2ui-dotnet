@@ -3,6 +3,11 @@ using A2UI.Core;
 
 namespace A2UI.Agent;
 
+/// <summary>An ordered conversational text segment or compiled UI block.</summary>
+/// <param name="Text">The conversational text, or null for a UI block.</param>
+/// <param name="Messages">The compiled UI messages, or null for a text segment.</param>
+public sealed record InferenceResponsePart(string? Text, IReadOnlyList<WireMessage>? Messages);
+
 /// <summary>Binds negotiated catalogs to prompts, parsing and inbound message handling.</summary>
 public sealed class RequestProcessor
 {
@@ -39,6 +44,37 @@ public sealed class RequestProcessor
     /// <returns>The fresh renderer state bound to the selected catalogs.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The component limit is not positive.</exception>
     public RendererState CreateSession(int maxComponentsPerSurface) => new(_catalogs, maxComponentsPerSurface);
+
+    /// <summary>Compiles and prepares a complete response using this request's selected format.</summary>
+    /// <param name="response">The complete model response.</param>
+    /// <param name="state">The conversation mirror, created by this request processor.</param>
+    /// <param name="parts">Ordered text and UI parts, or their decoded prefix on failure.</param>
+    /// <param name="turn">A validated transaction on success. Commit it before sending its UI messages.</param>
+    /// <param name="wrapped">Whether the response uses the format's sentinel tags.</param>
+    /// <param name="cancellationToken">Cancels processing before commit.</param>
+    /// <returns>A parse or validation diagnostic, or null on success.</returns>
+    /// <exception cref="ArgumentException">The conversation mirror uses a different catalog registry.</exception>
+    public A2uiDiagnostic? ParseResponse(string response, RendererState state, out IReadOnlyList<InferenceResponsePart> parts,
+        out RendererTurn? turn, bool wrapped = true, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (!ReferenceEquals(state.Catalogs, _catalogs))
+            throw new ArgumentException("Use a session created by this request processor.", nameof(state));
+
+        if (Format == InferenceFormatKind.Express)
+        {
+            var diagnostic = Express.ParseResponse(response, state, out var expressParts, out turn, wrapped,
+                cancellationToken: cancellationToken);
+            parts = Array.AsReadOnly(expressParts.Select(part => new InferenceResponsePart(part.Text, part.Messages)).ToArray());
+            return diagnostic;
+        }
+        else
+        {
+            var diagnostic = DirectJson.ParseResponse(response, state, out var directParts, out turn, wrapped, cancellationToken);
+            parts = Array.AsReadOnly(directParts.Select(part => new InferenceResponsePart(part.Text, part.Messages)).ToArray());
+            return diagnostic;
+        }
+    }
 
     /// <summary>Creates a processor for messages sent by the renderer with the selected catalogs.</summary>
     public RendererMessageProcessor CreateMessageProcessor(AgentFunctions? functions = null,

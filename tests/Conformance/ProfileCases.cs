@@ -20,8 +20,6 @@ internal static class ProfileCases
             ("excluded", "This experimental Python-only inference format is outside the stable profile."),
         ("conformance/agent/streamed_answer.yaml", _) =>
             ("excluded", "The optional agent-renderer streamed answer is outside the first stable profile (#75)."),
-        ("conformance/agent/express/response_streaming.yaml", _) =>
-            ("pending", "Incremental Express response streaming is tracked in #33."),
         _ => null
     };
 }
