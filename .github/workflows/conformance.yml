@@ -60,12 +60,19 @@ jobs:
       - name: Generate the badge
         shell: pwsh
         run: |
-          ./scripts/New-ConformanceBadge.ps1 artifacts/correctness.json artifacts/scaling.json artifacts/conformance-badge.svg |
-            Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          $badges = @(
+            @{ Profile = '1.0'; Path = 'artifacts/conformance-1.0-badge.svg' },
+            @{ Profile = '0.9.1'; Path = 'artifacts/conformance-0.9.1-badge.svg' },
+            @{ Profile = 'experimental'; Path = 'artifacts/conformance-experimental-badge.svg' }
+          )
+          foreach ($badge in $badges) {
+            ./scripts/New-ConformanceBadge.ps1 artifacts/correctness.json artifacts/scaling.json $badge.Path -ConformanceProfile $badge.Profile |
+              Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: conformance-badge
-          path: artifacts/conformance-badge.svg
+          path: artifacts/conformance-*-badge.svg
           if-no-files-found: error
       - name: Check correctness results
         shell: pwsh
