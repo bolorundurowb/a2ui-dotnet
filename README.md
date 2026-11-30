@@ -32,10 +32,6 @@ Both packages target `net8.0`, and clean package consumers are tested on .NET 8 
 
 A2UI 1.0 is the primary target and the only wire version the SDK currently accepts. The three conformance badges report passing correctness and scaling cases for 1.0, the secondary 0.9.1 target, and the experimental Atom and Elemental formats. Excluded cases count towards each badge's total. The 1.0 badge also includes shared data model checks. [Coverage and exclusions](docs/compatibility.md#conformance-release-gate)
 
-## Releases
-
-A tag that matches the shared SDK package version triggers a Release build and publishes a GitHub release. Versions such as `0.1.0-preview.0` and `1.0.0-beta.3` publish as prereleases, while a version such as `2.3.4` becomes the latest release. Notes cover merged pull requests and commits since the previous published release, including prereleases. NuGet.org publication is a separate step. [GitHub releases](https://github.com/bolorundurowb/a2ui-dotnet/releases) · [Release instructions](CONTRIBUTING.md#build-and-verify)
-
 ## Contributing
 
 Review the [implementation plan](A2UI-DOTNET-PLAN.md) and follow the [contribution guide](CONTRIBUTING.md). Include the upstream protocol version when discussing interoperability.
