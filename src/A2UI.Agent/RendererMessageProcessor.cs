@@ -115,18 +115,9 @@ public sealed class RendererMessageProcessor
         if (string.IsNullOrEmpty(name) || call.TryGetProperty("returnType", out _))
             return Reply(callId, "INVALID_FUNCTION_CALL", "The function call has an invalid name or wire member.");
         var catalogId = ReadString(call, "catalogId");
-        if (catalogId is null)
-        {
-            foreach (var key in _functions.Keys)
-            {
-                if (key.Name != name)
-                    continue;
-                if (catalogId is not null)
-                    return Reply(callId, "INVALID_FUNCTION_CALL", "More than one catalog declares the named agent function.");
-                catalogId = key.CatalogId;
-            }
-        }
-        if (catalogId is null || !_functions.TryGetValue((catalogId, name), out var handler))
+        if (string.IsNullOrEmpty(catalogId))
+            return Reply(callId, "INVALID_FUNCTION_CALL", "The resolved catalogId is required.");
+        if (!_functions.TryGetValue((catalogId, name), out var handler))
             return Reply(callId, "UNKNOWN_FUNCTION", "The requested agent function is unavailable.");
         var args = call.TryGetProperty("args", out var supplied) ? supplied : ProtocolSchemas.Parse("{}");
         if (_catalogs.ParseArguments(catalogId, name, args, out var parsed, validateBeforeDefaults: true) is { } problem)

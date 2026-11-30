@@ -45,7 +45,7 @@ See the [interoperability guide](tests/Interop/README.md) for setup and transcri
 
 The shared `PackageVersion` in `src/Directory.Build.props` sets the NuGet package version for both SDKs. Supported A2UI wire versions are recorded separately in the [compatibility matrix](docs/compatibility.md).
 
-To publish a GitHub release, push a tag that exactly matches `PackageVersion`, for example `0.1.0-preview.0` or `2.3.4`. The workflow rejects mismatches before building. Versions with a SemVer prerelease suffix publish as prereleases. Versions without a suffix publish as the latest release. Release notes draw on pull requests and commits since the most recently published GitHub release, including prereleases. Each release includes the `.nupkg` and `.snupkg` for both SDKs. NuGet.org publication is a separate step.
+To publish a GitHub release, push a tag that exactly matches `PackageVersion`, for example `0.1.0-preview.0` or `2.3.4`. The workflow rejects mismatches before building. Versions with a SemVer prerelease suffix publish as prereleases. Versions without a suffix publish as the latest release. Release notes draw on pull requests and commits since the most recently published GitHub release, including prereleases. Each release includes the `.nupkg` and `.snupkg` for both SDKs. Stable tags also require pinned conformance, clean package smoke and trimmed and Native AOT deployment checks before the GitHub release. NuGet.org publication is a separate step.
 
 When intentionally changing the SDK API, regenerate the signature snapshots from the package consumer and review their diff alongside the source changes.
 

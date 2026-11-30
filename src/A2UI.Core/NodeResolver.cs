@@ -192,6 +192,7 @@ public sealed class NodeResolver : IDisposable
         _surfaceId = surfaceId ?? throw new ArgumentNullException(nameof(surfaceId));
         Refresh();
         _session.Changed += OnChanged;
+        _session.ValidateProjection += CheckProjection;
     }
 
     /// <summary>The mounted nodes in depth-first order. Empty when the surface or its root is absent.</summary>
@@ -306,6 +307,7 @@ public sealed class NodeResolver : IDisposable
             return;
         _disposed = true;
         _session.Changed -= OnChanged;
+        _session.ValidateProjection -= CheckProjection;
         foreach (var slots in _bindings.Values)
             foreach (var bound in slots.Values)
                 bound.Binding.Dispose();
@@ -321,6 +323,21 @@ public sealed class NodeResolver : IDisposable
 
     private bool IsMounted(ResolvedNode node) =>
         _nodesByInstance.TryGetValue(node.InstanceId, out var mounted) && ReferenceEquals(node, mounted);
+
+    private A2uiDiagnostic? CheckProjection(SurfaceSnapshot candidate, CancellationToken cancellationToken)
+    {
+        if (candidate.Id != _surfaceId)
+            return null;
+        try
+        {
+            _session.ProjectOccurrences(candidate, 10_000, cancellationToken, null);
+            return null;
+        }
+        catch (ComponentOccurrenceLimitException)
+        {
+            return new("occurrenceLimit", "", "The mounted surface exceeds the component occurrence limit.");
+        }
+    }
 
     private void OnChanged(SurfaceChange change)
     {

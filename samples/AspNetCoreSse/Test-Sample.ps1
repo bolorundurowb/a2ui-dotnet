@@ -101,6 +101,22 @@ function Send-Action($session, $token, $actionSurface, $dataSurface) {
 }
 
 try {
+    $inlineCapabilities = @{
+        '1.0' = @{
+            supportedCatalogIds = @($catalog)
+            inlineCatalogs = @(@{ catalogId = 'test:inline'; protocolVersion = '1.0' })
+        }
+    } | ConvertTo-Json -Compress -Depth 5
+    $inline = [System.Net.Http.HttpRequestMessage]::new('GET', "$base/a2ui/events")
+    try {
+        $inline.Headers.Add('A2UI-Renderer-Capabilities', $inlineCapabilities)
+        $response = $client.SendAsync($inline, 'ResponseHeadersRead', $deadline.Token).GetAwaiter().GetResult()
+        try { Assert ($response.StatusCode -eq 400) 'The SSE endpoint accepted an inline catalogue.' }
+        finally { $response.Dispose() }
+    } finally {
+        $inline.Dispose()
+    }
+
     $first = Open-Stream
     $old = Receive-Form $first -Partial
     $first.Reader.Dispose()
