@@ -47,6 +47,17 @@ jobs:
                 throw "Missing $package $extension for $env:GITHUB_REF_NAME."
               }
             }
+
+            $archive = [IO.Compression.ZipFile]::OpenRead("artifacts/release/$package.$env:GITHUB_REF_NAME.nupkg")
+            try {
+              $documentation = $archive.GetEntry("lib/net8.0/$package.xml")
+              if (!$documentation -or $documentation.Length -eq 0) {
+                throw "Missing IntelliSense XML documentation for $package in the NuGet package."
+              }
+            }
+            finally {
+              $archive.Dispose()
+            }
           }
       - uses: actions/upload-artifact@v4
         with:
