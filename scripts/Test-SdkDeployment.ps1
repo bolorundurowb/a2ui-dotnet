@@ -13,7 +13,7 @@ $repository = Split-Path -Parent $PSScriptRoot
 $run = Join-Path $repository "artifacts/deployment-smoke/$([IO.Path]::GetRandomFileName())"
 $feed = Join-Path $run 'feed'
 $sdkProperties = [xml](Get-Content -Raw -LiteralPath (Join-Path $repository 'src/Directory.Build.props'))
-$version = $sdkProperties.Project.PropertyGroup.Version
+$version = $sdkProperties.Project.PropertyGroup.PackageVersion
 $rid = 'win-x64'
 $publishProperty = if ($Mode -eq 'aot') { '-p:PublishAot=true' } else { '-p:PublishTrimmed=true' }
 

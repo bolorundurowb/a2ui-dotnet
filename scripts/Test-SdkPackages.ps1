@@ -117,7 +117,7 @@ function Test-PackageArtifact {
 }
 
 $sdkProperties = [xml](Get-Content -Raw -LiteralPath (Join-Path $repository 'src/Directory.Build.props'))
-$version = $sdkProperties.Project.PropertyGroup.Version
+$version = $sdkProperties.Project.PropertyGroup.PackageVersion
 foreach ($package in $packages) {
     $project = Join-Path $repository "src/$package/$package.csproj"
     Invoke-DotNet pack $project -c Release -o $feed '-p:ContinuousIntegrationBuild=true'
