@@ -30,7 +30,7 @@ Both packages target `net8.0`, and clean package consumers are tested on .NET 8 
 
 ## Protocol support
 
-A2UI 1.0 is the primary target and the only wire version the SDK currently accepts. The three conformance badges report passing correctness and scaling cases for 1.0, the secondary 0.9.1 target, and the experimental Atom and Elemental formats. Excluded cases count towards each badge's total. The 1.0 badge also includes shared data model checks. [Coverage and exclusions](docs/compatibility.md#conformance-release-gate)
+A2UI 1.0 is the primary target and the only wire version the SDK currently accepts. The three conformance badges report passing correctness and scaling cases for 1.0, the secondary 0.9.1 target, and the experimental Atom and Elemental formats. Excluded cases within each profile count towards its badge. The headless 1.0 target includes shared data model and path resolution checks. Platform renderer cases sit outside that target. [Coverage and exclusions](docs/compatibility.md#conformance-release-gate)
 
 ## Contributing
 

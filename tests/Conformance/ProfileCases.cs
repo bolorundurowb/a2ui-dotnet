@@ -18,8 +18,6 @@ internal static class ProfileCases
             ("excluded", Legacy),
         ("conformance/agent/atom/compiler.yaml" or "conformance/agent/elemental/compiler.yaml", _) =>
             ("excluded", "This experimental Python-only inference format is outside the stable profile."),
-        ("conformance/agent/streamed_answer.yaml", _) =>
-            ("excluded", "The optional agent-renderer streamed answer is outside the first stable profile (#75)."),
         _ => null
     };
 }
