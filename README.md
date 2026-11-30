@@ -11,25 +11,31 @@
 
 </div>
 
-A community project for building [A2UI](https://a2ui.org/) (Agent-to-User Interface) agents and processing A2UI messages in .NET. A2UI lets an agent describe interactive interfaces as structured messages. A compatible renderer displays those messages and sends user actions back to the agent.
+A community .NET SDK for [A2UI](https://a2ui.org/) (Agent-to-User Interface). Agents describe interactive interfaces in structured messages, and compatible renderers display them and send user actions back to the agent.
 
-## Project status
-
-The badges show passing correctness and scaling cases for A2UI 1.0, A2UI 0.9.1 and experimental Atom/Elemental formats. Each badge includes excluded cases in its denominator without counting them as passing. The 1.0 badge includes shared data model checks. The 0.9.1 badge tracks secondary compatibility coverage. The SDK currently accepts only 1.0 on the wire. The conformance workflow publishes the generated profile badges with each run.
-
-The packable SDK projects target `net8.0`. The [stable release profile](docs/compatibility.md) lists planned A2UI 1.0 coverage and verification status. See the [contribution guide](CONTRIBUTING.md#build-and-verify) for build and package smoke commands.
+## Packages
 
 | Package | Responsibility |
 | --- | --- |
-| `A2UI.Core` | Protocol messages, catalogs, validation, surface state, and data binding |
-| `A2UI.Agent` | Catalog negotiation, prompt generation, and compilation of streamed model output into validated A2UI messages |
+| `A2UI.Core` | Reads and writes A2UI messages, validates catalogues and updates, and manages surface state and data bindings. |
+| `A2UI.Agent` | Negotiates catalogues, generates prompts, and validates model output in Direct JSON and Express, in batch or as a stream. Handles returned actions and function calls. |
 
-The [SDK usage guide](docs/usage/README.md) covers local package installation, Core and Agent quickstarts, RPC and deployment. The [headless replay](tests/Interop/README.md) verifies the scripted appointment form with the pinned Python peers. The [ASP.NET Core sample](samples/AspNetCoreSse/README.md) demonstrates SSE delivery and an HTTP action return channel.
+Both packages target `net8.0`, and clean package consumers are tested on .NET 8 through 11. Installing Agent also brings in Core. [Runtime and deployment verification](docs/compatibility.md#net-package-compatibility)
+
+## Get started
+
+- Build and install the packages from a local feed, then run the Core, Agent or function RPC quickstart. [SDK usage guide](docs/usage/README.md)
+- Run the sample to see A2UI messages delivered over server-sent events and user actions returned over HTTP. [ASP.NET Core sample](samples/AspNetCoreSse/README.md)
+- Replay a scripted appointment form in both directions against the pinned Python SDKs. [Interoperability replay](tests/Interop/README.md)
+
+## Protocol support
+
+A2UI 1.0 is the primary target and the only wire version the SDK currently accepts. The three conformance badges report passing correctness and scaling cases for 1.0, the secondary 0.9.1 target, and the experimental Atom and Elemental formats. Excluded cases count towards each badge's total. The 1.0 badge also includes shared data model checks. [Coverage and exclusions](docs/compatibility.md#conformance-release-gate)
 
 ## Contributing
 
 Review the [implementation plan](A2UI-DOTNET-PLAN.md) and follow the [contribution guide](CONTRIBUTING.md). Include the upstream protocol version when discussing interoperability.
 
-## License
+## Licence
 
-Project code is available under the [MIT License](LICENSE). Any imported third-party files carry their applicable upstream licenses and notices.
+Project code is available under the MIT Licence. Imported files retain their upstream licences and notices. [Project licence](LICENSE)
