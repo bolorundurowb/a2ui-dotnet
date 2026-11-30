@@ -173,11 +173,11 @@ foreach (var suite in new[] { "core", "agent" })
                         FunctionCases.Run(assets, test);
                     else
                         CoreCases.Run(path, test, assets);
-                    results.Add(new(suite, path, id, version, GetProfile(path, version, test), "pass", null));
+                    results.Add(new(suite, path, id, version, GetProfile(path, version, test, exercised: true), "pass", null));
                 }
                 catch (Exception failure)
                 {
-                    results.Add(new(suite, path, id, version, GetProfile(path, version, test), "fail", failure.Message));
+                    results.Add(new(suite, path, id, version, GetProfile(path, version, test, exercised: true), "fail", failure.Message));
                 }
             }
         }
@@ -202,11 +202,19 @@ static string? ReadString(JsonElement value, string key) =>
     value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var property)
     && property.ValueKind == JsonValueKind.String ? property.GetString() : null;
 
-static string GetProfile(string path, string? version, JsonElement test)
+static string GetProfile(string path, string? version, JsonElement test, bool exercised = false)
 {
     if (path.StartsWith("conformance/agent/atom/", StringComparison.Ordinal) ||
         path.StartsWith("conformance/agent/elemental/", StringComparison.Ordinal))
         return "experimental";
+
+    // These fixtures exercise the public data model API without a wire envelope.
+    if (path == DataModelCases.Path)
+        return "shared";
+
+    // The current adapters exercise the 1.0 SDK, including rejection of legacy inputs.
+    if (exercised || version is "1.0" or "v1.0")
+        return "1.0";
 
     if (path == "conformance/core/actions.yaml" && ReadString(test, "name") is
         "test_action_event_with_data_binding" or "test_action_event_with_relative_scope" or "test_action_direct_name_shorthand")

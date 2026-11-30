@@ -15,7 +15,7 @@ A community project for building [A2UI](https://a2ui.org/) (Agent-to-User Interf
 
 ## Project status
 
-The badges show passing correctness and scaling cases for A2UI 1.0, A2UI 0.9.1 and experimental Atom/Elemental formats. Each badge includes excluded cases in its denominator without counting them as passing. The conformance workflow publishes the generated profile badges with each run.
+The badges show passing correctness and scaling cases for A2UI 1.0, A2UI 0.9.1 and experimental Atom/Elemental formats. Each badge includes excluded cases in its denominator without counting them as passing. The 1.0 badge includes shared data model checks. The 0.9.1 badge tracks secondary compatibility coverage. The SDK currently accepts only 1.0 on the wire. The conformance workflow publishes the generated profile badges with each run.
 
 The packable SDK projects target `net8.0`. The [stable release profile](docs/compatibility.md) lists planned A2UI 1.0 coverage and verification status. See the [contribution guide](CONTRIBUTING.md#build-and-verify) for build and package smoke commands.
 

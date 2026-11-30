@@ -45,23 +45,19 @@ for ($index = 0; $index -lt $inventoryTotal; $index++) {
         throw "Conformance inventories differ at row $index."
     }
 
-    if ($case.profile -cne $timingCase.profile) {
-        throw "Conformance profiles differ at row $index."
+    $correctnessSkipped = $case.status -eq 'excluded' -and $case.reason -ceq 'Run mode excludes this case.'
+    $scalingSkipped = $timingCase.status -eq 'excluded' -and $timingCase.reason -ceq 'Run mode excludes this case.'
+    if ($correctnessSkipped -eq $scalingSkipped) {
+        throw "Expected exactly one run mode to apply to $($case.file) / $($case.id)."
     }
-    if ($case.profile -cne $ConformanceProfile) { continue }
 
-    if ($RequireReleasePass) {
-        $correctnessSkipped = $case.status -eq 'excluded' -and $case.reason -ceq 'Run mode excludes this case.'
-        $scalingSkipped = $timingCase.status -eq 'excluded' -and $timingCase.reason -ceq 'Run mode excludes this case.'
-        if ($correctnessSkipped -eq $scalingSkipped) {
-            throw "Expected exactly one run mode to apply to $($case.file) / $($case.id)."
-        }
+    $applicable = if ($correctnessSkipped) { $timingCase } else { $case }
+    if ($applicable.profile -cne $ConformanceProfile -and
+        !($ConformanceProfile -eq '1.0' -and $applicable.profile -ceq 'shared')) { continue }
 
-        $applicable = if ($correctnessSkipped) { $timingCase } else { $case }
-        if ($applicable.status -notin 'pass', 'fail', 'pending', 'excluded' -or
-            ($applicable.status -eq 'excluded' -and [string]::IsNullOrWhiteSpace($applicable.reason))) {
-            throw "Missing result or exclusion reason for $($case.file) / $($case.id)."
-        }
+    if ($applicable.status -notin 'pass', 'fail', 'pending', 'excluded' -or
+        ($applicable.status -eq 'excluded' -and [string]::IsNullOrWhiteSpace($applicable.reason))) {
+        throw "Missing result or exclusion reason for $($case.file) / $($case.id)."
     }
 
     if ($case.status -eq 'fail' -or $timingCase.status -eq 'fail') {
