@@ -6,6 +6,8 @@ A provider-neutral SDK for building A2UI 1.0 agents in .NET. Use it to turn mode
 - Compile and validate Direct JSON or Express output in batch or as a stream.
 - Process returned user actions, diagnostics and function calls.
 
+A2UI 1.0 is the default. For a 0.9.1 Basic Catalogue peer, opt in with `DirectJson.CompileV091` for outgoing batches and `DirectJson.ParseV091RendererMessage` for incoming actions and errors. [0.9.1 Agent usage](https://github.com/bolorundurowb/a2ui-dotnet/blob/master/docs/usage/agent.md#connect-to-a-091-renderer)
+
 The package targets `net8.0` and brings in `A2UI.Core`. Your application supplies the model provider and transport.
 
 - [Agent quickstart](https://github.com/bolorundurowb/a2ui-dotnet/blob/master/docs/usage/agent.md)

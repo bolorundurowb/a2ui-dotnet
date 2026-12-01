@@ -30,7 +30,9 @@ Both packages target `net8.0`, and clean package consumers are tested on .NET 8 
 
 ## Protocol support
 
-A2UI 1.0 is the primary target and the only wire version the SDK currently accepts. The three conformance badges report passing correctness and scaling cases for 1.0, the secondary 0.9.1 target, and the experimental Atom and Elemental formats. Excluded cases within each profile count towards its badge. The headless 1.0 target includes shared data model and path resolution checks. Platform renderer cases sit outside that target. [Coverage and exclusions](docs/compatibility.md#conformance-release-gate)
+A2UI 1.0 is the default wire protocol and the stable release target. The Agent SDK also provides opt-in Direct JSON batch support for 0.9.1 Basic Catalogue peers. [Agent usage](docs/usage/agent.md#connect-to-a-091-renderer)
+
+The three conformance badges report passing correctness and scaling cases for 1.0, 0.9.1, and the experimental Atom and Elemental formats. Excluded cases within each profile count towards its badge. The headless 1.0 target includes shared data model and path resolution checks. Platform renderer cases sit outside that target. [Coverage and exclusions](docs/compatibility.md#conformance-release-gate)
 
 ## Contributing
 

@@ -94,3 +94,11 @@ Express is the default for fixed and negotiated requests. Send `request.Prompt.T
 For a complete response, call `request.ParseResponse` with a mirror from `request.CreateSession()` and commit and acknowledge the returned turn as above. For incremental output, use `new ExpressStream(mirror)` and deliver the parts in order before reading another chunk. Pass `progressiveKeys: []` to emit only completed values. With progressive text enabled, a later explicit component ID can leave a provisional value on the renderer even after the Agent mirror replaces it. Supply the ID before the partial text to avoid that difference.
 
 See the [compatibility matrix](../compatibility.md#required-stable-coverage) for Direct JSON, Express batch, Express streaming and macros.
+
+## Connect to a 0.9.1 renderer
+
+A2UI 1.0 remains the default for `RequestProcessor` and the stable release target. To connect to a 0.9.1 peer, call `DirectJson.CompileV091(raw, out var messages)` with one unwrapped Direct JSON envelope or an ordered array. On success, send each JSON envelope in order over your app's transport. Use the wire spelling your peer expects in `raw`. The compiler preserves both `v0.9` and `v0.9.1`.
+
+When the renderer returns an action or error, pass the complete UTF-8 envelope to `DirectJson.ParseV091RendererMessage(utf8, out var message)`. Both methods return a diagnostic on failure and `null` on success. The host handles delivery, dispatch and session state.
+
+This opt-in path covers batch validation with the pinned Basic Catalogue. Streaming, catalogue negotiation, custom catalogues and stateful validation remain outside its scope. [Headless round-trip example](../../tests/Interop/README.md#a2ui-091-agent-replay)
