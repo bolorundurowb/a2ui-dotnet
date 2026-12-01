@@ -60,11 +60,12 @@ public static partial class DirectJson
         return null;
     }
 
-    private static class V091Schemas
+    internal static class V091Schemas
     {
         private const string BaseUri = "https://a2ui.org/specification/v0_9/";
         internal static readonly JsonElement ServerToClient = Load("server_to_client.json");
         internal static readonly JsonElement ClientToServer = Load("client_to_server.json");
+        internal static readonly JsonElement ClientCapabilities = Load("client_capabilities.json");
         private static readonly JsonElement Common = Load("common_types.json");
         private static readonly JsonElement Catalog = Load("catalog.json");
         internal static readonly string CatalogId = Catalog.GetProperty("catalogId").GetString()!;
@@ -72,6 +73,7 @@ public static partial class DirectJson
         {
             "common_types.json" or BaseUri + "common_types.json" => Common,
             "catalog.json" => Catalog,
+            "https://json-schema.org/draft/2020-12/schema" => ProtocolSchemas.Resolve(reference),
             _ => null
         });
 

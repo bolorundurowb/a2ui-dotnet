@@ -58,15 +58,25 @@ foreach (var suite in new[] { "core", "agent" })
                 continue;
             }
 
-            if (!IsSharedPathCase(path, test) && ProfileCases.Classify(path, id) is { } classification)
+            var profile = GetProfile(path, version, test);
+            if (profile == "legacy-filed-1.0")
             {
-                results.Add(new(suite, path, id, version, GetProfile(path, version, test), classification.Status, classification.Reason));
+                results.Add(new(suite, path, id, "1.0", profile, "pending",
+                    "The upstream fixture uses a 1.0 envelope, though it is filed in the legacy inference suite."));
+                continue;
+            }
+            var legacyCase = DirectJsonV091Checks.Handles(path, id);
+            if (!legacyCase && !IsSharedPathCase(path, test) && ProfileCases.Classify(path, id) is { } classification)
+            {
+                var status = profile == "0.9.1" && classification.Status == "excluded" ? "pending" : classification.Status;
+                results.Add(new(suite, path, id, version, profile, status, classification.Reason));
                 continue;
             }
 
             const string Unclassified = "No conformance adapter or exclusion is registered for this case.";
             string? reason = (version, path) switch
             {
+                _ when legacyCase => null,
                 (_, MacroCases.Path) when MacroCases.IsLegacy(test) =>
                     "The case uses a v0.9 envelope. The suite defaults to v0.9 unless envelope_version names 1.0, and v0.9 is outside the profile.",
                 ("v0.8" or "v0.9" or "v0.9.1" or "0.8" or "0.9" or "0.9.1", _) => "Legacy protocol is outside the profile.",
@@ -135,12 +145,25 @@ foreach (var suite in new[] { "core", "agent" })
                 _ => Unclassified
             };
             if (reason is not null)
-                results.Add(new(suite, path, id, version, GetProfile(path, version, test), reason == Unclassified ? "fail" : "excluded", reason));
+            {
+                var status = reason == Unclassified ? "fail" : profile == "0.9.1" ? "pending" : "excluded";
+                if (status == "pending" && reason == "Legacy protocol is outside the profile.")
+                    reason = "The legacy fixture has no verified .NET adapter yet.";
+                results.Add(new(suite, path, id, version, profile, status, reason));
+            }
             else
             {
                 try
                 {
-                    if (agentScaling)
+                    if (path == DirectJsonV091Checks.ParserPath)
+                        DirectJsonV091Checks.RunParserCase(test);
+                    else if (legacyCase && path == DirectJsonV091Checks.InferencePath)
+                        DirectJsonV091Checks.RunCatalogueCase(test);
+                    else if (legacyCase && path == DirectJsonV091Checks.CapabilitiesPath)
+                        DirectJsonV091Checks.RunCapabilitiesCase(test);
+                    else if (legacyCase)
+                        DirectJsonV091Checks.RunUpstreamSchemaCase(test);
+                    else if (agentScaling)
                         Console.WriteLine($"{id} {AgentScaling.Run(test, assets)}");
                     else if (runScaling)
                         Console.WriteLine($"{id} {CoreScaling.Run(test, assets)}");
@@ -181,11 +204,11 @@ foreach (var suite in new[] { "core", "agent" })
                         FunctionCases.Run(assets, test);
                     else
                         CoreCases.Run(path, test, assets);
-                    results.Add(new(suite, path, id, version, GetProfile(path, version, test, exercised: true), "pass", null));
+                    results.Add(new(suite, path, id, version, GetProfile(path, version, test, exercised: !legacyCase), "pass", null));
                 }
                 catch (Exception failure)
                 {
-                    results.Add(new(suite, path, id, version, GetProfile(path, version, test, exercised: true), "fail", failure.Message));
+                    results.Add(new(suite, path, id, version, GetProfile(path, version, test, exercised: !legacyCase), "fail", failure.Message));
                 }
             }
         }
@@ -215,6 +238,11 @@ static bool IsSharedPathCase(string path, JsonElement test) =>
 
 static string GetProfile(string path, string? version, JsonElement test, bool exercised = false)
 {
+    if (path == DirectJsonV091Checks.InferencePath && ReadString(test, "name") is
+        "test_agent_v1_0_direct_json_envelope_parsing" or "test_express_compile_basic_column_and_text" or
+        "test_elemental_compile_html_template_and_actions" or "test_atom_compile_s_expressions_and_data_model")
+        return "legacy-filed-1.0";
+
     if (path == "conformance/core/adapter_conformance.yaml" ||
         path == "conformance/core/accessibility.yaml" &&
         ReadString(test, "name") == "test_accessibility_implicit_label_inference")

@@ -101,4 +101,6 @@ A2UI 1.0 remains the default for `RequestProcessor` and the stable release targe
 
 When the renderer returns an action or error, pass the complete UTF-8 envelope to `DirectJson.ParseV091RendererMessage(utf8, out var message)`. Both methods return a diagnostic on failure and `null` on success. The host handles delivery, dispatch and session state.
 
-This opt-in path covers batch validation with the pinned Basic Catalogue. Streaming, catalogue negotiation, custom catalogues and stateful validation remain outside its scope. [Headless round-trip example](../../tests/Interop/README.md#a2ui-091-agent-replay)
+For framed model output, `DirectJson.ParseV091Response` returns conversational text and raw JSON arrays. Pass each payload to `CompileV091` to validate its messages before delivery. Read legacy request metadata with `CatalogNegotiation.TryReadV091Capabilities`. Both legacy wire spellings use the `v0.9` entry under `a2uiClientCapabilities`. Pass the entry to `CatalogNegotiation.TrySelectV091Catalog` to choose a registered catalogue in peer preference order and optionally merge inline definitions.
+
+Batch validation covers the pinned Basic Catalogue. Streaming, custom catalogue validation and stateful validation remain pending. [Headless round-trip example](../../tests/Interop/README.md#a2ui-091-agent-replay)

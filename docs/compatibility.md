@@ -27,7 +27,7 @@ The first turn negotiates capabilities, creates the form and sends separate comp
 
 The stable release requires every applicable case to pass in the pinned
 correctness and scaling inventories. An exclusion has a specific profile or
-fixture reason. Pending cases stay applicable and block the release. The first
+fixture reason. Pending cases in the stable profile stay applicable and block the release. The first
 stable profile excludes legacy A2UI v0.x and the experimental Atom and Elemental
 inference formats. All six pinned streamed-answer cases pass through
 `RequestProcessor.OpenStreamedAnswer` using a headless `RendererState`.
@@ -38,11 +38,11 @@ Each case counts once in the run mode that applies to it.
 
 | Suite and run | Passed | Failed | Pending | Excluded | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Core correctness | 613 | 0 | 0 | 249 | 862 |
-| Agent correctness | 795 | 0 | 0 | 270 | 1,065 |
+| Core correctness | 615 | 0 | 127 | 120 | 862 |
+| Agent correctness | 831 | 0 | 142 | 92 | 1,065 |
 | Core scaling | 2 | 0 | 0 | 1 | 3 |
-| Agent scaling | 7 | 0 | 0 | 1 | 8 |
-| **Total** | **1,417** | **0** | **0** | **521** | **1,938** |
+| Agent scaling | 7 | 0 | 1 | 0 | 8 |
+| **Total** | **1,455** | **0** | **270** | **213** | **1,938** |
 
 The 1.0 badge includes 1,466 cases, including the shared data model and
 path-resolution cases. Of those, 1,402 pass and 64 are excluded. The message processor harness adapts
@@ -220,7 +220,11 @@ On .NET 8.0.34 for Windows x64 at upstream revision `d63fd4306da7c3ffb0c8d2b5d5e
 
 `DirectJson.CompileV091` validates and returns ordered Basic Catalogue envelopes for hosts to send to a legacy renderer. It preserves either schema-accepted wire spelling, `v0.9` or `v0.9.1`. `DirectJson.ParseV091RendererMessage` validates returning action and error envelopes for the host to handle.
 
-All 43 pinned 0.9.1 Basic Catalogue examples compile on .NET 8.0.14. The headless replay passes a `v0.9.1` button example from the .NET Agent to Python Core 0.7.0 and returns the invoked action to the Agent. This opt-in surface covers batch message validation for the Basic Catalogue. Stateful validation, custom catalogues, negotiation and streaming remain outside its scope, and the legacy conformance exclusions still apply. [Headless replay](../tests/Interop/README.md#a2ui-091-agent-replay)
+All 43 pinned 0.9.1 Basic Catalogue examples compile on .NET 8.0.14. The headless replay passes a `v0.9.1` button example from the .NET Agent to Python Core 0.7.0 and returns the invoked action to the Agent. The examples and replay are separate from the badge. [Headless replay](../tests/Interop/README.md#a2ui-091-agent-replay)
+
+The pinned 0.9.1 inventory has **38 passing and 266 pending**. It includes all 23 legacy Direct JSON parser cases, all five legacy renderer capability-reading cases, all eight legacy catalogue-selection cases, and two legacy schema validation cases. Agent can parse legacy framed batch responses and read capability metadata through the opt-in APIs. Streaming, custom catalogue validation and stateful renderer validation still have pending cases.
+
+Four pending cases under `agent/legacy/inference_format.yaml` use 1.0. The Direct JSON case supplies a `1.0` input envelope and expects `1.0` output. The Express, Elemental and Atom cases declare a `1.0` catalogue and expect `1.0` output. The inventory classified these cases as legacy based on their directory. The full reports retain all four as pending 1.0 fixtures under a separate profile. They are outside the 0.9.1 badge and the existing stable 1.0 release gate. [Pinned fixtures](https://github.com/a2ui-project/a2ui/blob/d63fd4306da7c3ffb0c8d2b5d5ef5d4507605dbe/conformance/agent/legacy/inference_format.yaml#L311-L453)
 
 ## .NET package compatibility
 

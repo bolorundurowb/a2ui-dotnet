@@ -1,9 +1,132 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using A2UI.Agent;
 
 internal static class DirectJsonV091Checks
 {
+    // Only the schema-only scenarios whose assertions can run through the
+    // Agent batch compiler. The other validator cases need renderer state,
+    // custom catalogues, or renderer diagnostic translation.
+    internal const string InferencePath = "conformance/agent/legacy/inference_format.yaml";
+    internal const string CapabilitiesPath = "conformance/agent/renderer_capabilities.yaml";
+    internal const string ParserPath = "conformance/agent/legacy/parser.yaml";
+
+    internal static bool Handles(string path, string id) =>
+        path == ParserPath ||
+        path == InferencePath && id.StartsWith("test_select_catalog_", StringComparison.Ordinal) ||
+        path == CapabilitiesPath && id.StartsWith("v0.9", StringComparison.Ordinal) ||
+        path == CapabilitiesPath && id == "both keys present returns only v0.9 key for v0.9" ||
+        path == "conformance/core/validator_v0_9.yaml" && id is
+            "test_v09_child_list_template_missing_path_error" or
+            "test_v09_function_argument_schema_mismatch_error";
+
+    internal static void RunCatalogueCase(JsonElement test)
+    {
+        var args = test.GetProperty("args");
+        var registered = args.GetProperty("supportedCatalogs").EnumerateArray().ToArray();
+        var allowInline = args.TryGetProperty("acceptsInlineCatalogs", out var flag) && flag.GetBoolean();
+        var success = CatalogNegotiation.TrySelectV091Catalog(registered, args.GetProperty("clientCapabilities"),
+            allowInline, out var selected, out var diagnostic);
+
+        if (test.TryGetProperty("expectError", out var expectedError))
+        {
+            Require(!success && diagnostic is not null && diagnostic.Code == expectedError.GetProperty("category").GetString() &&
+                diagnostic.Message.Contains(expectedError.GetProperty("message").GetString()!, StringComparison.Ordinal),
+                $"Unexpected legacy catalogue diagnostic: {diagnostic}.");
+            return;
+        }
+        Require(success, $"Legacy catalogue selection failed: {diagnostic}.");
+        if (test.TryGetProperty("expectSelected", out var id))
+            Require(selected.GetProperty("catalogId").ValueEquals(id.GetString()), "Unexpected selected catalogue ID.");
+        else
+            Require(JsonNode.DeepEquals(JsonNode.Parse(selected.GetRawText()), JsonNode.Parse(test.GetProperty("expect").GetRawText())),
+                $"Unexpected merged catalogue: {selected}.");
+    }
+
+    internal static void RunCapabilitiesCase(JsonElement test)
+    {
+        var metadata = test.GetProperty("args").GetProperty("metadata");
+        var success = CatalogNegotiation.TryReadV091Capabilities(metadata, out var capabilities, out var diagnostic);
+        if (test.TryGetProperty("expect_error", out var error))
+        {
+            Require(!success && diagnostic?.Code == error.GetProperty("category").GetString(),
+                $"Unexpected legacy capabilities diagnostic: {diagnostic}.");
+            return;
+        }
+
+        var expected = test.GetProperty("expect");
+        Require(success && (expected.ValueKind == JsonValueKind.Null
+            ? capabilities.ValueKind == JsonValueKind.Undefined
+            : capabilities.ValueKind != JsonValueKind.Undefined &&
+                JsonNode.DeepEquals(JsonNode.Parse(expected.GetRawText()), JsonNode.Parse(capabilities.GetRawText()))),
+            $"Unexpected legacy capabilities: {diagnostic}.");
+    }
+
+    internal static void RunParserCase(JsonElement test)
+    {
+        var input = test.GetProperty("input").GetString()!;
+        var action = test.GetProperty("action").GetString();
+        if (action == "has_parts")
+        {
+            Require(DirectJson.Unwrap(input).Any(part => part.IsPayload && part.IsFinal) ==
+                test.GetProperty("expect").GetBoolean(), "Unexpected legacy response framing.");
+            return;
+        }
+
+        A2UI.Core.A2uiDiagnostic? diagnostic;
+        JsonNode? actual = null;
+        if (action == "fix_payload")
+        {
+            diagnostic = DirectJson.ParseV091Payload(input, out var payload);
+            if (diagnostic is null)
+                actual = JsonNode.Parse(payload.GetRawText());
+        }
+        else if (action == "parse_full")
+        {
+            diagnostic = DirectJson.ParseV091Response(input, out var parts);
+            if (diagnostic is null)
+            {
+                var entries = new JsonArray();
+                foreach (var part in parts)
+                {
+                    var entry = new JsonObject { ["text"] = part.Text };
+                    if (part.Payload is { } payload)
+                        entry["a2ui"] = JsonNode.Parse(payload.GetRawText());
+                    entries.Add(entry);
+                }
+                actual = entries;
+            }
+        }
+        else
+            throw new InvalidDataException($"Unknown legacy parser action {action}.");
+
+        if (test.TryGetProperty("expectError", out var expectedError))
+            Require(diagnostic is not null && diagnostic.Code == expectedError.GetProperty("category").GetString() &&
+                diagnostic.Message.Contains(expectedError.GetProperty("message").GetString()!, StringComparison.Ordinal),
+                $"Unexpected legacy parser diagnostic: {diagnostic}.");
+        else
+            Require(diagnostic is null && JsonNode.DeepEquals(actual, JsonNode.Parse(test.GetProperty("expect").GetRawText())),
+                $"Unexpected legacy parser result: {diagnostic ?? (object?)actual}.");
+    }
+
+    internal static void RunUpstreamSchemaCase(JsonElement test)
+    {
+        foreach (var step in test.GetProperty("steps").EnumerateArray())
+        {
+            var error = DirectJson.CompileV091(step.GetProperty("messages").GetRawText(), out var messages);
+            if (!step.TryGetProperty("expectError", out var expected))
+            {
+                Require(error is null, $"The legacy batch was rejected: {error}");
+                continue;
+            }
+
+            Require(error is { Code: not "ParseError" } && messages.Count == 0 &&
+                expected.GetProperty("category").ValueEquals("ValidationError"),
+                $"Expected a legacy schema validation error, received {error}.");
+        }
+    }
+
     internal static void Run(string assets)
     {
         var examples = Path.Combine(assets, "specification/v0_9_1/catalogs/basic/examples");
