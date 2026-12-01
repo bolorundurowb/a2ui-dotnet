@@ -28,6 +28,11 @@
       "checksum": "4dc0ac0d232a9db4b380d18ac234c7dd7b5f523a"
     },
     {
+      "path": "specification/v0_9_1",
+      "type": "tree",
+      "checksum": "0e32a9e6a27b6910618d2ddafefe5c7633734c2d"
+    },
+    {
       "path": "specification/v1_0",
       "type": "tree",
       "checksum": "a9318ade96234a6018f7ccc7aee650984bbf8201"

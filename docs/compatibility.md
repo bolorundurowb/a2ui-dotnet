@@ -216,7 +216,11 @@ On .NET 8.0.34 for Windows x64 at upstream revision `d63fd4306da7c3ffb0c8d2b5d5e
 | Renderer framework adapters | Ship separately from the SDKs. Select and verify the first adapter, with Blazor as a candidate. [#36](https://github.com/bolorundurowb/a2ui-dotnet/issues/36) |
 | Additional transports | Ship independently of the SDKs. Select and verify the first binding beyond the ASP.NET Core SSE sample, with A2A and AG-UI as candidates. [#37](https://github.com/bolorundurowb/a2ui-dotnet/issues/37) |
 
-A2UI 0.9.1 and other legacy wire versions remain outside the stable profile. Reconsider 0.9.1 with a named consumer and captured payloads in the required directions.
+### A2UI 0.9.1 Agent compatibility
+
+`DirectJson.CompileV091` validates and returns ordered Basic Catalogue envelopes for hosts to send to a legacy renderer. It preserves either schema-accepted wire spelling, `v0.9` or `v0.9.1`. `DirectJson.ParseV091RendererMessage` validates returning action and error envelopes for the host to handle.
+
+All 43 pinned 0.9.1 Basic Catalogue examples compile on .NET 8.0.14. The headless replay passes a `v0.9.1` button example from the .NET Agent to Python Core 0.7.0 and returns the invoked action to the Agent. This opt-in surface covers batch message validation for the Basic Catalogue. Stateful validation, custom catalogues, negotiation and streaming remain outside its scope, and the legacy conformance exclusions still apply. [Headless replay](../tests/Interop/README.md#a2ui-091-agent-replay)
 
 ## .NET package compatibility
 

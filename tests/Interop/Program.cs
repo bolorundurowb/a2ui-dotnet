@@ -3,6 +3,27 @@ using System.Text.Json;
 using A2UI.Agent;
 using A2UI.Core;
 
+if (args is ["--v091-emit", var legacyFixture, var legacyOutput])
+{
+    using var example = JsonDocument.Parse(File.ReadAllText(legacyFixture));
+    var raw = example.RootElement.GetProperty("messages").GetRawText()
+        .Replace("\"v0.9\"", "\"v0.9.1\"", StringComparison.Ordinal);
+    Check(DirectJson.CompileV091(raw, out var messages));
+    File.WriteAllText(legacyOutput, JsonSerializer.Serialize(messages));
+    return;
+}
+
+if (args is ["--v091-action", var legacyAction])
+{
+    Check(DirectJson.ParseV091RendererMessage(File.ReadAllBytes(legacyAction), out var message));
+    var payload = message.GetProperty("action");
+    Require(payload.GetProperty("name").ValueEquals("button_clicked") &&
+        payload.GetProperty("sourceComponentId").ValueEquals("action_button") &&
+        payload.GetProperty("surfaceId").ValueEquals("gallery-interactive-button"),
+        "The legacy Agent received the renderer action");
+    return;
+}
+
 if (args.Length is < 2 or > 3)
     throw new ArgumentException("Pass the form fixture, output transcript path and optional Python transcript path.");
 

@@ -4,6 +4,8 @@
 
 ## Fetch and refresh
 
+The manifest also fetches the A2UI 0.9.1 protocol, schemas and Basic Catalog examples from the same revision as the 1.0 assets. The 0.9.1 schemas use canonical IDs under `/specification/v0_9/` and accept both `v0.9` and `v0.9.1` wire versions. The files are pinned for compatibility development and fixture verification.
+
 Run `./scripts/Get-UpstreamBaseline.ps1` with PowerShell, Git and tar. It fetches the locked commit, verifies each Git SHA-1 object ID and type, and extracts the selected assets under `artifacts/upstream/`. A Git tree ID covers the tracked filenames and descendant contents. Using Git archive preserves tracked file bytes and avoids checkout line-ending conversion.
 
 On refresh, choose a commit and resolve peer release tags to their peeled commit IDs. Update version and license information, then collect replacement IDs with `git ls-tree <commit> -- <path>`. Run the fetch script from a clean checkout, inspect the upstream changes and update the [compatibility matrix](../docs/compatibility.md) and any affected regression expectations. Advance Core and Agent fixtures together.

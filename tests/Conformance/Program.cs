@@ -22,7 +22,10 @@ var yaml = new DeserializerBuilder().WithAttemptingUnquotedStringTypeDeserializa
 var results = new List<CaseResult>();
 
 if (!scaling)
+{
     ExpressionChecks.Run();
+    DirectJsonV091Checks.Run(assets);
+}
 
 foreach (var suite in new[] { "core", "agent" })
 {
