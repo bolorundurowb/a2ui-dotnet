@@ -16,6 +16,9 @@ internal static class FunctionCases
         _ => false
     };
 
+    internal static bool IsStandaloneEvaluation(JsonElement test) =>
+        test.GetProperty("action").ValueEquals("evaluate_function") && !test.TryGetProperty("surface", out _);
+
     internal static bool IsLegacy(JsonElement test) =>
         test.TryGetProperty("catalog", out var catalog) && catalog.TryGetProperty("protocolVersion", out var version) &&
         version.ValueKind == JsonValueKind.String && version.GetString() != "1.0";

@@ -19,7 +19,8 @@ internal static class DirectJsonV091Checks
         path == CapabilitiesPath && id == "both keys present returns only v0.9 key for v0.9" ||
         path == "conformance/core/validator_v0_9.yaml" && id is
             "test_v09_child_list_template_missing_path_error" or
-            "test_v09_function_argument_schema_mismatch_error";
+            "test_v09_function_argument_schema_mismatch_error" or
+            "test_v09_update_data_model_invalid_path_error";
 
     internal static void RunCatalogueCase(JsonElement test)
     {
@@ -124,6 +125,9 @@ internal static class DirectJsonV091Checks
             Require(error is { Code: not "ParseError" } && messages.Count == 0 &&
                 expected.GetProperty("category").ValueEquals("ValidationError"),
                 $"Expected a legacy schema validation error, received {error}.");
+            if (expected.TryGetProperty("message", out var message))
+                Require(error!.Message.Contains(message.GetString()!, StringComparison.Ordinal),
+                    $"The legacy validation message differs: {error}.");
         }
     }
 

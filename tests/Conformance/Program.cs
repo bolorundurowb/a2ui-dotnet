@@ -65,7 +65,10 @@ foreach (var suite in new[] { "core", "agent" })
                     "The upstream fixture uses a 1.0 envelope, though it is filed in the legacy inference suite."));
                 continue;
             }
-            var legacyCase = DirectJsonV091Checks.Handles(path, id);
+            var legacyCommonType = path == CommonTypesV091Cases.Path && profile == "0.9.1";
+            var legacyStandaloneFunction = path == "conformance/core/functions.yaml" && profile == "0.9.1" &&
+                FunctionCases.IsStandaloneEvaluation(test);
+            var legacyCase = legacyCommonType || legacyStandaloneFunction || DirectJsonV091Checks.Handles(path, id);
             if (!legacyCase && !IsSharedPathCase(path, test) && ProfileCases.Classify(path, id) is { } classification)
             {
                 var status = profile == "0.9.1" && classification.Status == "excluded" ? "pending" : classification.Status;
@@ -155,7 +158,11 @@ foreach (var suite in new[] { "core", "agent" })
             {
                 try
                 {
-                    if (path == DirectJsonV091Checks.ParserPath)
+                    if (legacyCommonType)
+                        CommonTypesV091Cases.Run(test, assets);
+                    else if (legacyStandaloneFunction)
+                        FunctionCases.Run(assets, test);
+                    else if (path == DirectJsonV091Checks.ParserPath)
                         DirectJsonV091Checks.RunParserCase(test);
                     else if (legacyCase && path == DirectJsonV091Checks.InferencePath)
                         DirectJsonV091Checks.RunCatalogueCase(test);

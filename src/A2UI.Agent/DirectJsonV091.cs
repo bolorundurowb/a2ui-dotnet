@@ -34,6 +34,10 @@ public static partial class DirectJson
                 if (envelope.TryGetProperty("createSurface", out var create) &&
                     create.GetProperty("catalogId").GetString() != V091Schemas.CatalogId)
                     return Invalid("createSurface/catalogId", "Expected the A2UI 0.9.1 Basic Catalog.");
+                if (envelope.TryGetProperty("updateDataModel", out var update) &&
+                    update.TryGetProperty("path", out var path) &&
+                    !DataPointer.TryParse(path.GetString()!, dropEmptySegments: true, out _))
+                    return new("ValidationError", "/updateDataModel/path", "Invalid path syntax.");
                 validated.Add(envelope);
             }
             messages = validated.AsReadOnly();
@@ -66,7 +70,7 @@ public static partial class DirectJson
         internal static readonly JsonElement ServerToClient = Load("server_to_client.json");
         internal static readonly JsonElement ClientToServer = Load("client_to_server.json");
         internal static readonly JsonElement ClientCapabilities = Load("client_capabilities.json");
-        private static readonly JsonElement Common = Load("common_types.json");
+        private static readonly JsonElement Common = ProtocolSchemas.CommonTypesV091;
         private static readonly JsonElement Catalog = Load("catalog.json");
         internal static readonly string CatalogId = Catalog.GetProperty("catalogId").GetString()!;
         private static readonly SchemaValidator Validator = new(reference => reference switch

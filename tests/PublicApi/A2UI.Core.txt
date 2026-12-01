@@ -248,8 +248,10 @@ M A2UI.Core.NodeResolver.remove_AccessibilityChanged [Public, HideBySig, Special
 M A2UI.Core.NodeResolver.remove_MetadataChanged [Public, HideBySig, SpecialName] -> System.Void (System.Action`1[T][A2UI.Core.ResolvedNode]? value [None])
 M A2UI.Core.NodeResolver.remove_NodeCreated [Public, HideBySig, SpecialName] -> System.Void (System.Action`1[T][A2UI.Core.ResolvedNode]? value [None])
 M A2UI.Core.NodeResolver.remove_PropsChanged [Public, HideBySig, SpecialName] -> System.Void (System.Action`1[T][A2UI.Core.ResolvedNode]? value [None])
+M A2UI.Core.ProtocolSchemas.ReadCommonTypeV091 [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.String definition [None], System.Text.Json.JsonElement value [None], System.Text.Json.JsonElement& validated [Out])
 M A2UI.Core.ProtocolSchemas.get_AgentToRenderer [Public, Static, HideBySig, SpecialName] -> System.Text.Json.JsonElement ()
 M A2UI.Core.ProtocolSchemas.get_CommonTypes [Public, Static, HideBySig, SpecialName] -> System.Text.Json.JsonElement ()
+M A2UI.Core.ProtocolSchemas.get_CommonTypesV091 [Public, Static, HideBySig, SpecialName] -> System.Text.Json.JsonElement ()
 M A2UI.Core.RendererError.<Clone>$ [Public, HideBySig] -> A2UI.Core.RendererError ()
 M A2UI.Core.RendererError.Deconstruct [Public, HideBySig] -> System.Void (System.String& Category [Out], System.String& Code [Out], System.String& Message [Out])
 M A2UI.Core.RendererError.Equals [Public, Final, Virtual, HideBySig, VtableLayoutMask] -> System.Boolean (A2UI.Core.RendererError? other [None])
@@ -431,6 +433,7 @@ P A2UI.Core.HostFunctionCall.UserInitiated : System.Boolean () init
 P A2UI.Core.NodeResolver.Nodes : System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.ResolvedNode] ()
 P A2UI.Core.ProtocolSchemas.AgentToRenderer : System.Text.Json.JsonElement ()
 P A2UI.Core.ProtocolSchemas.CommonTypes : System.Text.Json.JsonElement ()
+P A2UI.Core.ProtocolSchemas.CommonTypesV091 : System.Text.Json.JsonElement ()
 P A2UI.Core.RendererError.Category : System.String () init
 P A2UI.Core.RendererError.Code : System.String () init
 P A2UI.Core.RendererError.FunctionCallId : System.String? () init

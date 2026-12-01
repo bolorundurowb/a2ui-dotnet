@@ -8,6 +8,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="A2UI.Agent" />
     <EmbeddedResource Include="Upstream/*.json" />
+    <EmbeddedResource Include="Upstream/V091/*.json" />
     <None Update="README.md" Pack="true" PackagePath="/" />
     <None Update="Upstream/LICENSE;Upstream/NOTICE.md" Pack="true" PackagePath="licenses/" />
   </ItemGroup>
