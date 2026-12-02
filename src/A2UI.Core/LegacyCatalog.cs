@@ -74,6 +74,13 @@ public sealed class LegacyCatalog
     /// <returns>The JSON catalogue document.</returns>
     public string ToJson() => Definition.GetRawText();
 
+    internal A2uiDiagnostic? ValidateTheme(JsonElement theme)
+    {
+        if (!Definition.TryGetProperty("$defs", out var definitions) || !definitions.TryGetProperty("theme", out var schema))
+            return WireJson.IsObject(theme) ? null : new("ValidationError", "/theme", "Expected a theme object.");
+        return _validator.Validate(theme, schema, Definition);
+    }
+
     /// <summary>Validates a complete component and any nested calls against this catalogue.</summary>
     /// <param name="component">The component, including its ID and type.</param>
     /// <returns>A diagnostic on validation failure, or null on success.</returns>
