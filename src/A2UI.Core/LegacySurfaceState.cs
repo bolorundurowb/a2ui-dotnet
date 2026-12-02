@@ -16,6 +16,7 @@ public sealed class LegacySurfaceState
     private readonly bool _validateGraph;
     private long _retainedBytes;
     private bool _streaming;
+    internal event Action<string>? SnapshotChanged;
 
     /// <summary>Creates a legacy state tracker for the supplied catalogue IDs.</summary>
     /// <param name="catalogues">Available catalogues keyed by the IDs accepted on the wire.</param>
@@ -49,11 +50,19 @@ public sealed class LegacySurfaceState
 
     internal void CommitFrom(LegacySurfaceState candidate)
     {
+        var observer = SnapshotChanged;
+        var changed = observer is null ? null : _surfaces.Keys.Union(candidate._surfaces.Keys, StringComparer.Ordinal)
+            .Where(id => !ReferenceEquals(_surfaces.GetValueOrDefault(id), candidate._surfaces.GetValueOrDefault(id))).ToArray();
         _surfaces.Clear();
         foreach (var surface in candidate._surfaces)
             _surfaces.Add(surface.Key, surface.Value);
         _retainedBytes = candidate._retainedBytes;
+        if (changed is not null)
+            foreach (var id in changed)
+                observer!(id);
     }
+
+    internal LegacyCatalog GetSurfaceCatalog(SurfaceSnapshot surface) => _catalogues[surface.CatalogId!];
 
     internal A2uiDiagnostic? ValidateCompleteGraph(string id) =>
         _validateCatalogue && _surfaces.TryGetValue(id, out var surface) && surface.Snapshot.Components.Count != 0
@@ -94,18 +103,38 @@ public sealed class LegacySurfaceState
     /// <param name="utf8">One encoded legacy agent envelope.</param>
     /// <param name="rendererError">An owned legacy integrity error envelope when applicable.</param>
     /// <returns>A diagnostic when the operation was rejected.</returns>
-    public A2uiDiagnostic? Apply(ReadOnlyMemory<byte> utf8, out JsonElement? rendererError)
+    public A2uiDiagnostic? Apply(ReadOnlyMemory<byte> utf8, out JsonElement? rendererError) =>
+        Apply(utf8, out rendererError, out _);
+
+    /// <summary>Applies one legacy agent message and returns the first component schema detail when available.</summary>
+    /// <param name="utf8">One encoded legacy agent envelope.</param>
+    /// <param name="rendererError">The legacy renderer error envelope when applicable.</param>
+    /// <param name="validationDetail">The component-local schema diagnostic, or null.</param>
+    /// <returns>A diagnostic when the operation was rejected.</returns>
+    public A2uiDiagnostic? Apply(ReadOnlyMemory<byte> utf8, out JsonElement? rendererError, out A2uiDiagnostic? validationDetail)
     {
+        validationDetail = null;
         rendererError = null;
         if (LegacyWire.ReadAgentMessage(utf8, out var envelope) is { } error)
             return error;
 
-        return ApplyDecoded(envelope, out rendererError);
+        if (ApplyDecoded(envelope, out rendererError, out validationDetail) is { } rejection)
+            return rejection;
+        if (SnapshotChanged is { } observer)
+        {
+            var operation = envelope.EnumerateObject().First(member => !member.NameEquals("version"));
+            observer(operation.Value.GetProperty("surfaceId").GetString()!);
+        }
+        return null;
     }
 
-    internal A2uiDiagnostic? ApplyDecoded(JsonElement envelope, out JsonElement? rendererError)
+    internal A2uiDiagnostic? ApplyDecoded(JsonElement envelope, out JsonElement? rendererError) =>
+        ApplyDecoded(envelope, out rendererError, out _);
+
+    private A2uiDiagnostic? ApplyDecoded(JsonElement envelope, out JsonElement? rendererError, out A2uiDiagnostic? validationDetail)
     {
         rendererError = null;
+        validationDetail = null;
         var operation = envelope.EnumerateObject().First(member => !member.NameEquals("version"));
         var body = operation.Value;
         var id = body.GetProperty("surfaceId").GetString()!;
@@ -148,7 +177,7 @@ public sealed class LegacySurfaceState
 
         if (operation.NameEquals("updateDataModel"))
             return UpdateData(current!, body);
-        var result = UpdateComponents(current!, body);
+        var result = UpdateComponents(current!, body, out validationDetail);
         if (result?.Code is "circularReference" or "graphDepth" or "danglingReference" or "orphanComponent" or "duplicateComponent")
         {
             var recursive = result.Code is "circularReference" or "graphDepth";
@@ -177,13 +206,16 @@ public sealed class LegacySurfaceState
         return Store(snapshot.Id, surface with { Snapshot = snapshot with { DataModel = data }, Bytes = bytes }, surface.Bytes);
     }
 
-    private A2uiDiagnostic? UpdateComponents(Surface surface, JsonElement update)
+    private A2uiDiagnostic? UpdateComponents(Surface surface, JsonElement update, out A2uiDiagnostic? validationDetail)
     {
+        validationDetail = null;
         var snapshot = surface.Snapshot;
         var components = ((ImmutableDictionary<string, JsonElement>)snapshot.Components).ToBuilder();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var bytes = surface.Bytes;
         var index = 0;
+        var hasEdges = surface.HasEdges;
+        var catalogue = _catalogues[snapshot.CatalogId!];
         foreach (var patch in update.GetProperty("components").EnumerateArray())
         {
             var path = WireJson.Path("/components", (index++).ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -210,23 +242,28 @@ public sealed class LegacySurfaceState
             {
                 if (FindFunctionDepthLimit(component, 0))
                     return new("graphDepth", path, "Maximum functionCall depth exceeded.");
-                if (_catalogues[snapshot.CatalogId!].ValidateComponent(component) is { } error)
+                var definition = hasType && !_streaming ? patch : component;
+                if (catalogue.ValidateComponent(definition) is { } error)
+                {
+                    validationDetail = error;
                     return new("componentSchema", path + error.Path,
                         $"Validation failed for component '{component.GetProperty("component").GetString()}': {error.Message}");
+                }
             }
             foreach (var member in component.EnumerateObject())
                 if (member.Name is "@metadata" or "@catalogId" or "@accessibility" &&
-                    !DeclaresProperty(_catalogues[snapshot.CatalogId!], component, member.Name))
+                    !DeclaresProperty(catalogue, component, member.Name))
                     return new("ValidationError", "/updateComponents/components", $"Unexpected component property '{member.Name}'.");
 
+            hasEdges |= !hasEdges && ComponentGraph.LegacyHasChildren(component, catalogue);
             components[id] = component;
             bytes += EncodedSize(component) - EncodedSize(previous);
         }
         var candidate = snapshot with { Components = components.ToImmutable() };
-        if ((_validateGraph || _streaming) &&
-            ComponentGraph.ValidateLegacy(candidate, _catalogues[snapshot.CatalogId!], progressive: _streaming) is { } graphError)
+        if ((_validateGraph || _streaming && hasEdges) &&
+            ComponentGraph.ValidateLegacy(candidate, catalogue, progressive: _streaming) is { } graphError)
             return graphError;
-        return Store(snapshot.Id, surface with { Snapshot = candidate, Bytes = bytes }, surface.Bytes);
+        return Store(snapshot.Id, surface with { Snapshot = candidate, Bytes = bytes, HasEdges = hasEdges }, surface.Bytes);
     }
 
     private static bool FindFunctionDepthLimit(JsonElement value, int depth)
@@ -277,5 +314,5 @@ public sealed class LegacySurfaceState
     private static int EncodedSize(JsonElement value) =>
         value.ValueKind == JsonValueKind.Undefined ? 0 : Encoding.UTF8.GetByteCount(value.GetRawText());
 
-    private sealed record Surface(SurfaceSnapshot Snapshot, JsonElement Theme, long Bytes);
+    private sealed record Surface(SurfaceSnapshot Snapshot, JsonElement Theme, long Bytes, bool HasEdges = false);
 }

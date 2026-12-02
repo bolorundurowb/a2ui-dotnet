@@ -89,6 +89,71 @@ internal static class NodeCases
         }
     }
 
+    internal static bool HandlesLegacy(string path, string id) => path == "conformance/core/node_resolution.yaml" &&
+        id is "component_type_change_replaces_node" or "delete_surface_disposes_tree";
+
+    internal static void RunLegacy(JsonElement test, string assets)
+    {
+        var fixture = LoadFixture(test, assets);
+        var path = Path.Combine(assets, "conformance", fixture.GetProperty("catalog").GetString()!);
+        Require(LegacyCatalog.TryLoad(File.ReadAllBytes(path), out var catalog, out var load), $"Legacy catalogue rejected: {load}");
+        var catalogId = catalog!.Definition.GetProperty("catalogId").GetString()!;
+        var state = new LegacySurfaceState(new Dictionary<string, LegacyCatalog> { [catalogId] = catalog });
+        ApplyLegacy(new { version = "v0.9", createSurface = new { surfaceId = SurfaceId, catalogId } });
+        ApplyLegacy(new { version = "v0.9", updateDataModel = new { surfaceId = SurfaceId, value = fixture.GetProperty("data") } });
+        var initial = fixture.GetProperty("components");
+        if (initial.GetArrayLength() != 0)
+            ApplyLegacy(new { version = "v0.9", updateComponents = new { surfaceId = SurfaceId, components = initial } });
+
+        using var tracker = new LegacyNodeTracker(state, SurfaceId);
+        NodeScenario.CheckNodes(test.GetProperty("expect").GetProperty("nodes"), tracker.Nodes);
+        var destroyed = new Dictionary<string, int>(StringComparer.Ordinal);
+        var emissions = new Dictionary<string, int>(StringComparer.Ordinal);
+        tracker.NodeDestroyed += node => destroyed[node.Position] = destroyed.GetValueOrDefault(node.Position) + 1;
+        tracker.PropsChanged += node => emissions[node.Position] = emissions.GetValueOrDefault(node.Position) + 1;
+        foreach (var step in test.GetProperty("steps").EnumerateArray())
+        {
+            var previous = tracker.Nodes.ToDictionary(node => node.Position, StringComparer.Ordinal);
+            destroyed.Clear();
+            emissions.Clear();
+            if (step.GetProperty("op").ValueEquals("update_components"))
+                ApplyLegacy(new { version = "v0.9", updateComponents = new { surfaceId = SurfaceId, components = step.GetProperty("components") } });
+            else
+                foreach (var message in step.GetProperty("messages").EnumerateArray())
+                    ApplyLegacy(message);
+
+            var expected = step.GetProperty("expect");
+            NodeScenario.CheckNodes(expected.GetProperty("nodes"), tracker.Nodes);
+            CheckCounts("emissions", emissions);
+            CheckCounts("destroyed", destroyed);
+            var current = tracker.Nodes.ToDictionary(node => node.Position, StringComparer.Ordinal);
+            foreach (var (key, same) in new[] { ("same_nodes", true), ("replaced_nodes", false) })
+                if (expected.TryGetProperty(key, out var nodes))
+                    foreach (var node in nodes.EnumerateArray())
+                    {
+                        var position = node.GetString()!;
+                        Require(previous.ContainsKey(position) && current.ContainsKey(position) &&
+                            ReferenceEquals(previous[position], current[position]) == same,
+                            $"Unexpected node identity at {position}.");
+                    }
+
+            void CheckCounts(string key, Dictionary<string, int> actual)
+            {
+                var counts = expected.TryGetProperty(key, out var fields)
+                    ? fields.EnumerateObject().ToDictionary(field => field.Name, field => field.Value.GetInt32(), StringComparer.Ordinal)
+                    : new Dictionary<string, int>(StringComparer.Ordinal);
+                Require(actual.Count == counts.Count && counts.All(entry => actual.GetValueOrDefault(entry.Key) == entry.Value),
+                    $"Unexpected legacy node {key}.");
+            }
+        }
+
+        void ApplyLegacy(object message)
+        {
+            var error = state.Apply(JsonSerializer.SerializeToUtf8Bytes(message), out _);
+            Require(error is null, $"Legacy message was rejected: {error}");
+        }
+    }
+
     internal static void RunScope(JsonElement test)
     {
         var args = test.GetProperty("args");
@@ -367,7 +432,7 @@ internal static class NodeCases
                 CheckSameNodes(same, before);
         }
 
-        private void CheckNodes(JsonElement expected, IReadOnlyList<ResolvedNode> actual)
+        internal static void CheckNodes(JsonElement expected, IReadOnlyList<ResolvedNode> actual)
         {
             var expectedPositions = expected.EnumerateObject().Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal);
             var actualPositions = actual.Select(node => node.Position).ToHashSet(StringComparer.Ordinal);

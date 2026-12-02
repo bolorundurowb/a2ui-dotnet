@@ -18,7 +18,14 @@ internal static class ComponentOccurrences
 {
     internal static ComponentOccurrence? Resolve(SurfaceSnapshot surface, CatalogRegistry catalogs,
         int limit, CancellationToken cancellationToken,
-        Func<string, JsonElement, IReadOnlyList<string>>? identifyItems = null)
+        Func<string, JsonElement, IReadOnlyList<string>>? identifyItems = null) =>
+        Resolve(surface, catalogs, null, limit, cancellationToken, identifyItems);
+
+    internal static ComponentOccurrence? Resolve(SurfaceSnapshot surface, LegacyCatalog catalog, int limit) =>
+        Resolve(surface, null, catalog, limit, default, null);
+
+    private static ComponentOccurrence? Resolve(SurfaceSnapshot surface, CatalogRegistry? catalogs, LegacyCatalog? legacy,
+        int limit, CancellationToken cancellationToken, Func<string, JsonElement, IReadOnlyList<string>>? identifyItems)
     {
         return Mount(surface.RootComponentId, "/root", "/", 0, "root");
 
@@ -32,7 +39,9 @@ internal static class ComponentOccurrences
 
             var children = new List<ComponentOccurrence>();
             var ordinals = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (var edge in ComponentGraph.GetChildren(component, surface, catalogs).Distinct())
+            var edges = legacy is null ? ComponentGraph.GetChildren(component, surface, catalogs!) :
+                ComponentGraph.GetLegacyChildren(component, legacy);
+            foreach (var edge in edges.Distinct())
             {
                 if (edge.TemplatePath is null)
                 {

@@ -6,9 +6,16 @@ using A2UI.Core;
 
 internal static class LegacyStreamCases
 {
+    private static bool UsesLegacyProjection(string id) => id is
+        "test_waiting_for_root_component_v09" or "test_complete_surface_ignore_orphan_component_v09" or
+        "test_partial_single_child_string_v09" or "test_partial_template_componentId_v09" or
+        "test_partial_children_lists_v09" or "test_no_placeholders_without_placeholder_component_v09" or
+        "test_multiple_re_yielding_scenarios_v09" or "test_sniff_partial_component_discards_empty_children_dict_v09" or
+        "test_partial_empty_dict_discarded_v09" or "test_multiple_concurrent_surfaces_v09" or "test_incremental_yielding_v09";
+
     internal static bool Handles(string path, string id, string profile) =>
         profile == "0.9.1" && (path == "conformance/agent/direct_json/response_streaming.yaml" ||
-            path == "conformance/agent/legacy/streaming_parser.yaml" && id is
+            path == "conformance/agent/legacy/streaming_parser.yaml" && (UsesLegacyProjection(id) || id is
                 "test_only_create_surface_v09" or
                 "test_partial_json_and_incremental_yielding_v09" or
                 "test_data_model_after_components_v09" or
@@ -22,7 +29,12 @@ internal static class LegacyStreamCases
                 "test_self_reference_detection_v09" or "test_create_surface_missing_catalog_id_v09" or
                 "test_strict_begin_rendering_validation_v09" or "test_yield_validation_failure_v09" or
                 "test_custom_cuttable_keys" or "test_partial_paths_v09" or "test_cut_path_v09" or
-                "test_cut_number_literals_v09" or "test_cut_escape_sequences_v09" or "test_delete_surface_buffering_v09");
+                "test_cut_number_literals_v09" or "test_cut_escape_sequences_v09" or "test_delete_surface_buffering_v09" or
+                "test_data_model_before_components_v09" or "test_message_ordering_buffering_v09" or
+                "test_sniff_partial_invalid_datamodel_fails_gracefully_v09" or "test_sniff_partial_datamodel_with_cut_key_v09" or
+                "test_sniff_partial_datamodel_cumulative_unmodified_keys_v09" or
+                "test_sniff_partial_datamodel_prunes_empty_keys_v09" or "test_sniff_partial_datamodel_prunes_empty_trailing_dict_v09" or
+                "test_delta_streaming_correctness_v09"));
 
     internal static void Run(JsonElement test, string assets)
     {
@@ -49,7 +61,11 @@ internal static class LegacyStreamCases
                 PreserveTextWhitespace = preserveText,
                 ReportCompleteMessageErrors = !modern,
                 RepairMalformedBlocks = !modern,
-                IgnoreUnknownSurfaceDeletes = !modern
+                IgnoreUnknownSurfaceDeletes = !modern,
+                AllowEarlySurfaceUpdates = !modern,
+                PreviewCompleteDataFields = !modern,
+                InheritMissingEnvelopeVersion = !modern,
+                ProjectReachableComponents = UsesLegacyProjection(test.GetProperty("name").GetString()!)
             };
 
         var stream = Create();

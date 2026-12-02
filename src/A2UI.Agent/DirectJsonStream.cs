@@ -365,6 +365,9 @@ public sealed partial class DirectJsonStream
     private void Reset()
     {
         _body.Clear();
+        _legacyComponentPreview = null;
+        _legacyPreviewRejected = false;
+        _legacyWireVersion = null;
         _surfaces.Clear();
         _emitted.Clear();
         _stableCount = _stableEnd = 0;
@@ -377,7 +380,9 @@ public sealed partial class DirectJsonStream
     private A2uiDiagnostic? DecodeAll(string raw, List<WireMessage> result)
     {
         if (_legacy is not null)
-            return DecodeLegacy(raw, result);
+            return DecodeLegacy(raw, result, InheritLegacyVersion
+                ? result.LastOrDefault()?.Envelope.GetProperty("version").GetString() ?? _legacyWireVersion
+                : null, inherit: InheritLegacyVersion);
         var error = DirectJson.Decode(raw, out var messages);
         result.AddRange(messages);
         return error;
@@ -499,7 +504,9 @@ public sealed partial class DirectJsonStream
         else
         {
             var preview = new List<WireMessage>();
-            if (DecodeLegacy(healed, preview) is not null || preview.Count != 1) return null;
+            if (DecodeLegacy(healed, preview, InheritLegacyVersion
+                ? result.LastOrDefault()?.Envelope.GetProperty("version").GetString() ?? _legacyWireVersion
+                : null, inherit: InheritLegacyVersion) is not null || preview.Count != 1) return null;
             message = preview[0];
         }
         if (message.Kind == "updateDataModel" || message.Kind == "updateComponents" &&

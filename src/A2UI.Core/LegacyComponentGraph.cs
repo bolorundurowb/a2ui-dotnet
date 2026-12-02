@@ -44,6 +44,18 @@ internal static partial class ComponentGraph
         return null;
     }
 
+    internal static bool LegacyHasChildren(System.Text.Json.JsonElement component, LegacyCatalog catalogue) =>
+        GetLegacyChildren(component, catalogue).Count != 0;
+
+    internal static IReadOnlyList<Edge> GetLegacyChildren(System.Text.Json.JsonElement component, LegacyCatalog catalogue)
+    {
+        if (!catalogue.TryGetComponentSchema(component.GetProperty("component").GetString()!, out var schema))
+            return [];
+        var edges = new List<Edge>();
+        Collect(component, schema, catalogue.Definition, "", edges, 0, null, null, catalogue);
+        return edges;
+    }
+
     private static string ToField(string path)
     {
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);

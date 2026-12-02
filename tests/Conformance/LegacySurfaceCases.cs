@@ -30,7 +30,7 @@ internal static class LegacySurfaceCases
             "test_v09_topology_circular_reference_error" or "test_v09_topology_dangling_child_reference_error" or
             "test_v09_topology_self_reference_error" or "test_v09_topology_orphaned_component_error" or
             "test_v09_topology_missing_root_component_error" or "test_v09_topology_template_child_reachable" or
-            "test_v09_multi_surface_independent_roots" or
+            "test_v09_multi_surface_independent_roots" or "test_custom_catalog_0_9" or
             "test_recursion_limit_function_call_depth_exceeded_error" or
             "test_v09_unknown_component_type" or
             "test_v09_unknown_component_property" or
@@ -101,6 +101,7 @@ internal static class LegacySurfaceCases
     {
         A2uiDiagnostic? diagnostic = null;
         JsonElement? rendererError = null;
+        A2uiDiagnostic? validationDetail = null;
         var messages = step.TryGetProperty("messages", out var declaredMessages) ? declaredMessages : step.GetProperty("payload");
         if (messages.ValueKind == JsonValueKind.Object)
             messages = messages.GetProperty("messages");
@@ -110,7 +111,7 @@ internal static class LegacySurfaceCases
             {
                 var id = update.GetProperty("surfaceId").GetString()!;
                 state.TryGetSurface(id, out var prior, out _);
-                diagnostic = state.Apply(Encoding.UTF8.GetBytes(message.GetRawText()), out rendererError);
+                diagnostic = state.Apply(Encoding.UTF8.GetBytes(message.GetRawText()), out rendererError, out validationDetail);
                 if (diagnostic is not null)
                 {
                     state.TryGetSurface(id, out var after, out _);
@@ -133,6 +134,14 @@ internal static class LegacySurfaceCases
             CoreCases.Require(diagnostic is not null && expectedError.GetProperty("category").ValueEquals(diagnostic.Code) &&
                 (!expectedError.TryGetProperty("message", out var message) ||
                  diagnostic.Message.Contains(message.GetString()!, StringComparison.Ordinal)), $"Unexpected state diagnostic: {diagnostic}");
+            if (expectedError.TryGetProperty("details", out var details))
+            {
+                CoreCases.Require(details.GetArrayLength() == 1 && validationDetail is not null, "Expected one component schema detail.");
+                var detail = details[0];
+                var code = validationDetail!.Code == "missingProperty" ? "missing_field" : "invalid_value";
+                CoreCases.Require(detail.GetProperty("path").ValueEquals(validationDetail.Path) && detail.GetProperty("code").ValueEquals(code),
+                    $"Unexpected component schema detail: {validationDetail}.");
+            }
             if (expectedError.TryGetProperty("path", out var expectedPath))
                 CoreCases.Require(expectedPath.ValueEquals(diagnostic!.Path), $"Unexpected diagnostic path: {diagnostic.Path}");
             if (expectedError.TryGetProperty("rendererError", out var expectedRenderer))

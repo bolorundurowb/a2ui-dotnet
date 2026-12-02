@@ -120,6 +120,13 @@ internal sealed class CatalogValidationSchema
         {
             var type = (properties["component"] as JsonObject)?["const"]?.DeepClone() ?? JsonValue.Create(name);
             properties["component"] = new JsonObject { ["const"] = type };
+            // The pinned generated Basic Catalogue puts the unstyled List choice first.
+            // Keep the published catalogue's declaration order in its original export.
+            if (name == "List" && _source["catalogId"]?.GetValue<string>() ==
+                "https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json" &&
+                properties["listStyle"] is JsonObject styles &&
+                JsonNode.DeepEquals(styles["enum"], new JsonArray("ordered", "unordered", "none")))
+                styles["enum"] = new JsonArray("none", "ordered", "unordered");
             keywords["unevaluatedProperties"] ??= keywords["additionalProperties"]?.DeepClone() ?? JsonValue.Create(false);
             keywords.Remove("additionalProperties");
             required = ["id", .. required.Where(field => field is not ("id" or "component"))

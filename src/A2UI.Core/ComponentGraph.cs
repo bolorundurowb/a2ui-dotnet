@@ -298,7 +298,8 @@ internal static partial class ComponentGraph
                         break;
                     case "/$defs/ChildList" when value.ValueKind == JsonValueKind.Object &&
                         value.TryGetProperty("componentId", out var id) && id.ValueKind == JsonValueKind.String:
-                        edges.Add(new(id.GetString()!, WireJson.Path(path, "componentId"), value.GetProperty("path").GetString()));
+                        if (value.TryGetProperty("path", out var templatePath) && templatePath.ValueKind == JsonValueKind.String)
+                            edges.Add(new(id.GetString()!, WireJson.Path(path, "componentId"), templatePath.GetString()));
                         break;
                 }
             }

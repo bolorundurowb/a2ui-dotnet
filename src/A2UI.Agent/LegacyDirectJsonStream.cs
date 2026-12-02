@@ -1,5 +1,7 @@
+using System.Collections;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using A2UI.Core;
 
 namespace A2UI.Agent;
@@ -55,6 +57,34 @@ public sealed class LegacyDirectJsonStream
         init => _stream.IgnoreLegacyUnknownDeletes = value;
     }
 
+    /// <summary>Defers updates for an uncreated surface and preserves early data-model emissions.</summary>
+    public bool AllowEarlySurfaceUpdates
+    {
+        get => _stream.AllowLegacyEarlyUpdates;
+        init => _stream.AllowLegacyEarlyUpdates = value;
+    }
+
+    /// <summary>Emits fully parsed data-model fields while a following field is incomplete.</summary>
+    public bool PreviewCompleteDataFields
+    {
+        get => _stream.PreviewLegacyDataFields;
+        init => _stream.PreviewLegacyDataFields = value;
+    }
+
+    /// <summary>Emits reachable components in dependency order, with loading rows when the catalogue supports them.</summary>
+    public bool ProjectReachableComponents
+    {
+        get => _stream.ProjectLegacyComponents;
+        init => _stream.ProjectLegacyComponents = value;
+    }
+
+    /// <summary>Uses the last valid version in the block for legacy update envelopes that omit it.</summary>
+    public bool InheritMissingEnvelopeVersion
+    {
+        get => _stream.InheritLegacyVersion;
+        init => _stream.InheritLegacyVersion = value;
+    }
+
     /// <summary>Whether the parser is currently reading a payload block.</summary>
     public bool InBlock => _stream.InBlock;
 
@@ -72,7 +102,7 @@ public sealed class LegacyDirectJsonStream
         foreach (var part in decoded)
         {
             var messages = part.Messages is null ? null :
-                Array.AsReadOnly(part.Messages.Select(message => message.Envelope).ToArray());
+                new LegacyMessageList(part.Messages);
             if (PreserveTextWhitespace && messages is not null && output.Count != 0 &&
                 output[^1] is { Text: not null, Messages: null, Error: null } previous)
                 output[^1] = previous with { Messages = messages };
@@ -82,6 +112,14 @@ public sealed class LegacyDirectJsonStream
         parts = output.AsReadOnly();
         return error;
     }
+    private sealed class LegacyMessageList(IReadOnlyList<WireMessage> messages) : IReadOnlyList<JsonElement>
+    {
+        public int Count => messages.Count;
+        public JsonElement this[int index] => messages[index].Envelope;
+        public IEnumerator<JsonElement> GetEnumerator() => messages.Select(message => message.Envelope).GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
 }
 
 public sealed partial class DirectJsonStream
@@ -90,6 +128,15 @@ public sealed partial class DirectJsonStream
     internal bool ReportLegacyMessageErrors { get; set; }
     internal bool RepairLegacyBlocks { get; set; }
     internal bool IgnoreLegacyUnknownDeletes { get; set; }
+    internal bool AllowLegacyEarlyUpdates { get; set; }
+    internal bool PreviewLegacyDataFields { get; set; }
+    internal bool ProjectLegacyComponents { get; set; }
+    private Dictionary<string, Dictionary<string, string>> _legacyProjection = new(StringComparer.Ordinal);
+    internal bool InheritLegacyVersion { get; set; }
+    private string? _legacyWireVersion;
+    private Dictionary<string, IReadOnlyList<WireMessage>> _earlyUpdates = new(StringComparer.Ordinal);
+    private LegacyComponentPreview? _legacyComponentPreview;
+    private bool _legacyPreviewRejected;
 
     internal DirectJsonStream(LegacySurfaceState state, IEnumerable<string>? progressiveKeys, bool wrapped,
         bool recover, int maxCharacters)
@@ -103,14 +150,24 @@ public sealed partial class DirectJsonStream
         InBlock = !wrapped;
     }
 
-    private static A2uiDiagnostic? DecodeLegacy(string raw, List<WireMessage> messages)
+    private static A2uiDiagnostic? DecodeLegacy(string raw, List<WireMessage> messages, string? inheritedVersion = null, bool inherit = false)
     {
         if (DirectJson.ParseV091Payload(raw, out var payload, normaliseApostrophes: false) is { } error)
             return error;
         foreach (var entry in payload.EnumerateArray())
         {
-            if (LegacyWire.ReadAgentMessage(Encoding.UTF8.GetBytes(entry.GetRawText()), out var envelope) is { } diagnostic)
+            var bytes = Encoding.UTF8.GetBytes(entry.GetRawText());
+            if (inheritedVersion is not null && entry.ValueKind == JsonValueKind.Object && !entry.TryGetProperty("version", out _) &&
+                (entry.TryGetProperty("updateComponents", out _) || entry.TryGetProperty("updateDataModel", out _)))
+            {
+                var updated = JsonNode.Parse(entry.GetRawText())!.AsObject();
+                updated["version"] = inheritedVersion;
+                bytes = Encoding.UTF8.GetBytes(updated.ToJsonString());
+            }
+            if (LegacyWire.ReadAgentMessage(bytes, out var envelope) is { } diagnostic)
                 return diagnostic;
+            if (inherit)
+                inheritedVersion = envelope.GetProperty("version").GetString();
             messages.Add(WireMessage.FromLegacyEnvelope(envelope));
         }
         return null;
@@ -118,16 +175,37 @@ public sealed partial class DirectJsonStream
 
     private A2uiDiagnostic? FlushLegacy(bool closed, List<StreamPart> output, Func<A2uiDiagnostic, A2uiDiagnostic?> reject)
     {
+        if (!closed && !_legacyPreviewRejected && _emitted.Count == 0 &&
+            !ReportLegacyMessageErrors && !RepairLegacyBlocks && !IgnoreLegacyUnknownDeletes && !AllowLegacyEarlyUpdates && !ProjectLegacyComponents && !InheritLegacyVersion)
+        {
+            if (_legacyComponentPreview is null && _body.Length <= 1024)
+                _legacyComponentPreview = LegacyComponentPreview.TryStart(_body.ToString());
+            if (_legacyComponentPreview is { } preview && preview.Advance(this, output))
+                return null;
+        }
+        if (_legacyComponentPreview is { } previous)
+        {
+            if (previous.Published is { } published)
+                _emitted.Add(published[0].Envelope.GetRawText());
+            _legacyComponentPreview = null;
+            _legacyPreviewRejected = true;
+        }
+
         var raw = DirectJson.Clean(_body.ToString());
+        if (RepairLegacyBlocks)
+            raw = RepairLegacySeparators(raw);
         if (raw.Length == 0 && !closed)
             return null;
         var candidates = new List<WireMessage>();
         var complete = 0;
-        var diagnostic = closed ? DecodeLegacy(raw, candidates) : Preview(raw, candidates, out _, out complete);
+        var completeEnd = 0;
+        var diagnostic = closed ? DecodeAll(raw, candidates) : Preview(raw, candidates, out completeEnd, out complete);
+        if (!closed && diagnostic is null && PreviewLegacyDataFields && candidates.Count == complete)
+            PreviewLegacyData(raw[completeEnd..], candidates);
         if (closed && RepairLegacyBlocks && diagnostic?.Code == "ParseError")
         {
             candidates.Clear();
-            diagnostic = DecodeLegacy(RepairLegacyDelimiters(raw), candidates);
+            diagnostic = DecodeAll(RepairLegacyDelimiters(raw), candidates);
         }
         if (diagnostic is not null && (closed || ReportLegacyMessageErrors))
             return reject(ReportLegacyMessageErrors && diagnostic.Code == "ValidationError"
@@ -137,6 +215,10 @@ public sealed partial class DirectJsonStream
         var accepted = new List<WireMessage>();
         LegacySurfaceState? candidate = null;
         var touched = new HashSet<string>(StringComparer.Ordinal);
+        var projections = ProjectLegacyComponents
+            ? new Dictionary<string, Dictionary<string, string>>(_legacyProjection, StringComparer.Ordinal) : null;
+        var deferred = AllowLegacyEarlyUpdates
+            ? new Dictionary<string, IReadOnlyList<WireMessage>>(_earlyUpdates, StringComparer.Ordinal) : null;
         for (var i = 0; i < candidates.Count; i++)
         {
             var message = candidates[i];
@@ -149,6 +231,19 @@ public sealed partial class DirectJsonStream
                 TrackLegacyMessage(i, message);
                 continue;
             }
+            if (deferred is not null && message.Kind is "updateComponents" or "updateDataModel" &&
+                !(candidate ?? _legacy!).TryGetSurface(surfaceId, out _, out _))
+            {
+                deferred[surfaceId] = deferred.TryGetValue(surfaceId, out var early) ? [.. early, message] : [message];
+                if (message.Kind == "updateDataModel")
+                {
+                    var delta = PreviewLegacyDataFields && i < _emitted.Count ? EarlyDataDelta(message, _emitted[i]) : message;
+                    if (delta is not null)
+                        accepted.Add(delta);
+                }
+                TrackLegacyMessage(i, message);
+                continue;
+            }
             candidate ??= _legacy!.ForkForStreaming();
             if (candidate.ApplyDecoded(message.Envelope, out _) is { } issue)
             {
@@ -157,32 +252,242 @@ public sealed partial class DirectJsonStream
                 break;
             }
             touched.Add(surfaceId);
-            accepted.Add(message);
+            if (projections is not null && message.Kind == "updateComponents")
+            {
+                if (ProjectLegacyUpdate(message, candidate, surfaceId, projections, partial: !closed && i >= complete,
+                    openChildren: raw.TrimEnd().EndsWith('[')) is { } projection)
+                    accepted.Add(projection);
+            }
+            else
+            {
+                if (message.Kind == "deleteSurface")
+                    projections?.Remove(surfaceId);
+                accepted.Add(message);
+            }
             TrackLegacyMessage(i, message);
+            if (message.Kind == "createSurface" && deferred?.Remove(surfaceId, out var queued) == true)
+                foreach (var update in queued)
+                {
+                    if (candidate.ApplyDecoded(update.Envelope, out _) is { } deferredError)
+                        return reject(deferredError with { Code = "ValidationError" });
+                    if (update.Kind == "updateComponents")
+                    {
+                        var projection = projections is null ? update : ProjectLegacyUpdate(update, candidate, surfaceId,
+                            projections, partial: false, openChildren: false);
+                        if (projection is not null)
+                            accepted.Add(projection);
+                    }
+                }
         }
-        if (closed)
+        if (closed && !ProjectLegacyComponents)
         {
             touched.UnionWith(_surfaces);
             foreach (var id in touched)
                 if ((candidate ?? _legacy!).ValidateCompleteGraph(id) is { } graph)
                     return reject(graph with { Code = "ValidationError" });
         }
+        if (deferred is not null)
+            _earlyUpdates = deferred;
+        if (projections is not null)
+            _legacyProjection = projections;
+        if (candidate is not null)
+            _legacy!.CommitFrom(candidate);
+        _surfaces.UnionWith(touched);
         if (accepted.Count != 0)
         {
-            _legacy!.CommitFrom(candidate!);
-            _surfaces.UnionWith(touched);
             output.Add(new(Messages: accepted.AsReadOnly()));
         }
         return null;
     }
 
+    private static WireMessage? ProjectLegacyUpdate(WireMessage message, LegacySurfaceState state, string surfaceId,
+        Dictionary<string, Dictionary<string, string>> projections, bool partial, bool openChildren)
+    {
+        if (!state.TryGetSurface(surfaceId, out var surface, out _) || surface is null)
+            return null;
+        var catalog = state.GetSurfaceCatalog(surface);
+        var supportsLoadingRow = catalog.TryGetComponentSchema("Row", out _);
+        var projection = new Dictionary<string, string>(StringComparer.Ordinal);
+        var ordered = new List<JsonObject>();
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        if (!Visit(surface.RootComponentId))
+            return null;
+
+        projections.TryGetValue(surfaceId, out var previous);
+        var replaceLoadingBranch = previous is not null && previous.Keys.Any(id => id.StartsWith("loading_", StringComparison.Ordinal)) &&
+            (!previous.TryGetValue(surface.RootComponentId, out var priorRoot) || priorRoot != projection[surface.RootComponentId]);
+        var changes = ordered.Where(component =>
+        {
+            var id = component["id"]!.GetValue<string>();
+            return replaceLoadingBranch || previous is null || !previous.TryGetValue(id, out var value) || projection[id] != value;
+        }).ToArray();
+        projections[surfaceId] = projection;
+        if (changes.Length == 0)
+            return null;
+
+        var envelope = JsonNode.Parse(message.Envelope.GetRawText())!;
+        envelope["updateComponents"]!["components"] = new JsonArray(changes);
+        return WireMessage.FromLegacyEnvelope(ProtocolSchemas.Parse(envelope.ToJsonString()));
+
+        bool Visit(string id)
+        {
+            if (visited.Contains(id))
+                return true;
+            if (!surface.Components.TryGetValue(id, out var source) ||
+                partial && source.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Object &&
+                !children.EnumerateObject().Any())
+                return false;
+            visited.Add(id);
+            var component = JsonNode.Parse(source.GetRawText())!.AsObject();
+            var loadingRows = new List<JsonObject>();
+            if (supportsLoadingRow && partial && openChildren && component["children"] is JsonArray { Count: 0 } childrenList)
+            {
+                var pendingId = "loading_children_" + id;
+                if (!surface.Components.ContainsKey(pendingId))
+                {
+                    childrenList.Add((JsonNode?)JsonValue.Create(pendingId));
+                    loadingRows.Add(LoadingRow(pendingId));
+                }
+            }
+            foreach (var edge in ComponentGraph.GetLegacyChildren(source, catalog).Distinct())
+            {
+                if (Visit(edge.Id))
+                    continue;
+                if (!supportsLoadingRow || !DataPointer.TryParse(edge.Path, out var segments) || segments.Length == 0)
+                    return false;
+                var loadingId = "loading_" + edge.Id;
+                if (surface.Components.ContainsKey(loadingId))
+                    return false;
+                var parent = (JsonNode)component;
+                foreach (var segment in segments[..^1])
+                    parent = parent is JsonArray array ? array[int.Parse(segment, System.Globalization.CultureInfo.InvariantCulture)]! : parent[segment]!;
+                if (parent is JsonArray list)
+                    list[int.Parse(segments[^1], System.Globalization.CultureInfo.InvariantCulture)] = loadingId;
+                else
+                    parent[segments[^1]] = loadingId;
+                loadingRows.Add(LoadingRow(loadingId));
+            }
+
+            Add(component);
+            foreach (var row in loadingRows)
+                Add(row);
+            return true;
+        }
+
+        void Add(JsonObject component)
+        {
+            var id = component["id"]!.GetValue<string>();
+            if (projection.TryAdd(id, component.ToJsonString()))
+                ordered.Add(component);
+        }
+
+        static JsonObject LoadingRow(string id) => new() { ["id"] = id, ["component"] = "Row", ["children"] = new JsonArray() };
+    }
+
+    private static WireMessage? EarlyDataDelta(WireMessage message, string prior)
+    {
+        using var previous = JsonDocument.Parse(prior);
+        if (!previous.RootElement.TryGetProperty("updateDataModel", out var update) ||
+            !update.TryGetProperty("value", out var oldValue) || oldValue.ValueKind != JsonValueKind.Object ||
+            !message.Payload.TryGetProperty("value", out var current) || current.ValueKind != JsonValueKind.Object)
+            return message;
+
+        var changed = new System.Text.Json.Nodes.JsonObject();
+        foreach (var property in current.EnumerateObject())
+            if (!oldValue.TryGetProperty(property.Name, out var value) || property.Value.GetRawText() != value.GetRawText())
+                changed[property.Name] = System.Text.Json.Nodes.JsonNode.Parse(property.Value.GetRawText());
+        if (changed.Count == 0)
+            return null;
+        var envelope = System.Text.Json.Nodes.JsonNode.Parse(message.Envelope.GetRawText())!;
+        envelope["updateDataModel"]!["value"] = changed;
+        return WireMessage.FromLegacyEnvelope(ProtocolSchemas.Parse(envelope.ToJsonString()));
+    }
+
+    private static void PreviewLegacyData(string source, List<WireMessage> candidates)
+    {
+        var raw = source.TrimStart(' ', '\r', '\n', '\t', '[', ',');
+        if (!raw.StartsWith('{'))
+            return;
+        var bytes = Encoding.UTF8.GetBytes(raw);
+        var reader = new Utf8JsonReader(bytes, isFinalBlock: false, new JsonReaderState());
+        var closures = new Stack<char>();
+        var end = 0;
+        var needed = "";
+        try
+        {
+            while (reader.Read())
+            {
+                switch (reader.TokenType)
+                {
+                    case JsonTokenType.StartObject: closures.Push('}'); break;
+                    case JsonTokenType.StartArray: closures.Push(']'); break;
+                    case JsonTokenType.EndObject:
+                    case JsonTokenType.EndArray: closures.Pop(); break;
+                    case JsonTokenType.PropertyName: continue;
+                }
+                end = (int)reader.BytesConsumed;
+                needed = new string(closures.ToArray());
+            }
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+        if (end == 0)
+            return;
+        var preview = new List<WireMessage>();
+        if (DecodeLegacy(Encoding.UTF8.GetString(bytes.AsSpan(0, end)) + needed, preview) is null &&
+            preview.Count == 1 && preview[0].Kind == "updateDataModel" &&
+            preview[0].Payload.TryGetProperty("value", out var data) && data.ValueKind == JsonValueKind.Object &&
+            data.EnumerateObject().Any())
+            candidates.Add(preview[0]);
+    }
+
     private void TrackLegacyMessage(int index, WireMessage message)
     {
         var raw = message.Envelope.GetRawText();
+        if (InheritLegacyVersion)
+            _legacyWireVersion = message.Envelope.GetProperty("version").GetString();
         if (index < _emitted.Count)
             _emitted[index] = raw;
         else
             _emitted.Add(raw);
+    }
+
+    private static string RepairLegacySeparators(string raw)
+    {
+        var output = new StringBuilder(raw.Length);
+        var containers = new Stack<char>();
+        var previous = '\0';
+        var quoted = false;
+        var escaped = false;
+        foreach (var character in raw)
+        {
+            if (quoted)
+            {
+                if (escaped)
+                    escaped = false;
+                else if (character == '\\')
+                    escaped = true;
+                else if (character == '"')
+                    quoted = false;
+            }
+            else
+            {
+                if (character == '{' && previous == '}' && containers.TryPeek(out var parent) && parent == '[')
+                    output.Append(',');
+                if (character is '[' or '{')
+                    containers.Push(character);
+                else if (character is ']' or '}' && containers.Count != 0)
+                    containers.Pop();
+                else if (character == '"')
+                    quoted = true;
+                if (!char.IsWhiteSpace(character))
+                    previous = character;
+            }
+            output.Append(character);
+        }
+        return output.ToString();
     }
 
     private static string RepairLegacyDelimiters(string raw)

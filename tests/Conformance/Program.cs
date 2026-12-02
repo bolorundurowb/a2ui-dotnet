@@ -65,6 +65,13 @@ foreach (var suite in new[] { "core", "agent" })
                     "The upstream fixture uses a 1.0 envelope, though it is filed in the legacy inference suite."));
                 continue;
             }
+            if (profile == "0.9.1" && LegacyFixtureEvidence.Exclusion(path, id, test) is { } legacyExclusion)
+            {
+                results.Add(new(suite, path, id, version, profile, "excluded", legacyExclusion));
+                continue;
+            }
+            var legacyNodes = NodeCases.HandlesLegacy(path, id);
+            var legacyScaling = scaling && id == "test_scaling_stream_components_healed_v09";
             var legacyCommonType = path == CommonTypesV091Cases.Path && profile == "0.9.1";
             var legacyStandaloneFunction = path == "conformance/core/functions.yaml" && profile == "0.9.1" &&
                 FunctionCases.IsStandaloneEvaluation(test);
@@ -82,7 +89,7 @@ foreach (var suite in new[] { "core", "agent" })
             var legacyMacro = MacroCases.HandlesLegacy(path, id, profile);
             var legacyExpress = ExpressCases.HandlesLegacy(path, profile);
             var legacyFormat = AgentCases.HandlesLegacyFormat(path, profile);
-            var legacyCase = legacyFormat || legacyExpress || legacyMacro || legacyPromptOrLoad || legacyExpression || legacyAction || legacyBuilder || legacyStream || legacySurface || legacyCatalog || legacyExpressPrompt || legacyWire || legacyRendererCapabilities || legacyCommonType || legacyStandaloneFunction || DirectJsonV091Checks.Handles(path, id);
+            var legacyCase = legacyNodes || legacyScaling || legacyFormat || legacyExpress || legacyMacro || legacyPromptOrLoad || legacyExpression || legacyAction || legacyBuilder || legacyStream || legacySurface || legacyCatalog || legacyExpressPrompt || legacyWire || legacyRendererCapabilities || legacyCommonType || legacyStandaloneFunction || DirectJsonV091Checks.Handles(path, id);
             if (!legacyCase && !IsSharedPathCase(path, test) && ProfileCases.Classify(path, id) is { } classification)
             {
                 var status = profile == "0.9.1" && classification.Status == "excluded" ? "pending" : classification.Status;
@@ -172,7 +179,11 @@ foreach (var suite in new[] { "core", "agent" })
             {
                 try
                 {
-                    if (legacyCommonType)
+                    if (legacyNodes)
+                        NodeCases.RunLegacy(test, assets);
+                    else if (legacyScaling)
+                        Console.WriteLine($"{id} {AgentScaling.RunLegacy(test, assets)}");
+                    else if (legacyCommonType)
                         CommonTypesV091Cases.Run(test, assets);
                     else if (legacyFormat)
                         AgentCases.RunLegacyFormat(test);
