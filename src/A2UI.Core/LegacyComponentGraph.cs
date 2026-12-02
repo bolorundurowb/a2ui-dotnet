@@ -22,7 +22,7 @@ internal static partial class ComponentGraph
         foreach (var (id, node) in nodes)
             foreach (var edge in node.Edges)
                 if (!nodes.ContainsKey(edge.Id))
-                    return new("danglingReference", edge.Path, $"Dangling reference: '{id}' references non-existent component '{edge.Id}'.");
+                    return new("danglingReference", edge.Path, $"Dangling reference: '{id}' references non-existent component '{edge.Id}' in field '{ToField(edge.Path)}'.");
         var depths = new Dictionary<string, int>(StringComparer.Ordinal);
         if (Visit(root, nodes, depths, path, 0, CancellationToken.None) is { } error)
             return error.Code switch
@@ -36,5 +36,23 @@ internal static partial class ComponentGraph
             if (!depths.ContainsKey(id))
                 return new("orphanComponent", path, $"Orphaned component '{id}' is not reachable from '{root}'.");
         return null;
+    }
+
+    private static string ToField(string path)
+    {
+        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var output = new System.Text.StringBuilder();
+        foreach (var segment in segments)
+        {
+            if (int.TryParse(segment, out _))
+                output.Append('[').Append(segment).Append(']');
+            else
+            {
+                if (output.Length > 0)
+                    output.Append('.');
+                output.Append(segment.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal));
+            }
+        }
+        return output.ToString();
     }
 }

@@ -80,20 +80,22 @@ public sealed class LegacySurfaceState
         var exists = _surfaces.TryGetValue(id, out var current);
         if (operation.NameEquals("createSurface"))
         {
-            if (exists)
-                return IntegrityError(envelope, id, $"Surface {id} already exists", out rendererError);
-
             var catalogId = body.GetProperty("catalogId").GetString()!;
             if (!_catalogues.TryGetValue(catalogId, out var catalogue))
                 return new("CatalogError", "/createSurface/catalogId", $"Catalog not found: {catalogId}");
-            if (_surfaces.Count >= 256)
-                return new("ResourceLimit", "", "The session exceeds the live surface limit.");
-
             var theme = body.TryGetProperty("theme", out var suppliedTheme) ? suppliedTheme.Clone() : default;
             if (_validateCatalogue && theme.ValueKind != JsonValueKind.Undefined &&
                 catalogue.ValidateTheme(theme) is { } themeError)
-                return new("ValidationError", "/theme" + themeError.Path,
-                    $"Validation failed for theme on surface '{id}': {themeError.Message}");
+            {
+                var path = "/theme" + themeError.Path;
+                var reason = $"Validation failed for theme on surface '{id}' at '{path}': {themeError.Message}";
+                rendererError = CreateErrorEnvelope(envelope, id, "VALIDATION_FAILED", reason, path);
+                return new("ValidationError", path, reason);
+            }
+            if (exists)
+                return IntegrityError(envelope, id, $"Surface {id} already exists", out rendererError);
+            if (_surfaces.Count >= 256)
+                return new("ResourceLimit", "", "The session exceeds the live surface limit.");
             var send = body.TryGetProperty("sendDataModel", out var flag) && flag.GetBoolean();
             var snapshot = new SurfaceSnapshot(id, catalogId, send, EmptyObject,
                 ImmutableDictionary<string, JsonElement>.Empty.WithComparers(StringComparer.Ordinal));
@@ -117,6 +119,8 @@ public sealed class LegacySurfaceState
             var recursive = result.Code is "circularReference" or "graphDepth";
             rendererError = CreateErrorEnvelope(envelope, id, recursive ? "RECURSION_LIMIT_EXCEEDED" : "INTEGRITY_ERROR", result.Message);
         }
+        else if (result is { Code: "componentSchema" })
+            rendererError = CreateErrorEnvelope(envelope, id, "VALIDATION_FAILED", result.Message, result.Path);
         return result is null ? null : result with { Code = result.Code == "ResourceLimit" ? result.Code : "ValidationError" };
     }
 
@@ -144,8 +148,10 @@ public sealed class LegacySurfaceState
         var components = ((ImmutableDictionary<string, JsonElement>)snapshot.Components).ToBuilder();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var bytes = surface.Bytes;
+        var index = 0;
         foreach (var patch in update.GetProperty("components").EnumerateArray())
         {
+            var path = WireJson.Path("/components", (index++).ToString(System.Globalization.CultureInfo.InvariantCulture));
             var id = patch.GetProperty("id").GetString()!;
             if (!seen.Add(id))
                 return new("duplicateComponent", "/updateComponents/components", $"Duplicate component ID '{id}'.");
@@ -165,8 +171,14 @@ public sealed class LegacySurfaceState
                     merged[member.Name] = JsonNode.Parse(member.Value.GetRawText());
                 component = ProtocolSchemas.Parse(merged.ToJsonString());
             }
-            if (_validateCatalogue && _catalogues[snapshot.CatalogId!].ValidateComponent(component) is { } error)
-                return error with { Message = $"Validation failed for component '{component.GetProperty("component").GetString()}': {error.Message}" };
+            if (_validateCatalogue)
+            {
+                if (FindFunctionDepthLimit(component, 0))
+                    return new("graphDepth", path, "Maximum functionCall depth exceeded.");
+                if (_catalogues[snapshot.CatalogId!].ValidateComponent(component) is { } error)
+                    return new("componentSchema", path + error.Path,
+                        $"Validation failed for component '{component.GetProperty("component").GetString()}': {error.Message}");
+            }
             foreach (var member in component.EnumerateObject())
                 if (member.Name is "@metadata" or "@catalogId" or "@accessibility" &&
                     !DeclaresProperty(_catalogues[snapshot.CatalogId!], component, member.Name))
@@ -179,6 +191,17 @@ public sealed class LegacySurfaceState
         if (_validateGraph && ComponentGraph.ValidateLegacy(candidate, _catalogues[snapshot.CatalogId!]) is { } graphError)
             return graphError;
         return Store(snapshot.Id, surface with { Snapshot = candidate, Bytes = bytes }, surface.Bytes);
+    }
+
+    private static bool FindFunctionDepthLimit(JsonElement value, int depth)
+    {
+        if (value.ValueKind == JsonValueKind.Array)
+            return value.EnumerateArray().Any(item => FindFunctionDepthLimit(item, depth));
+        if (!WireJson.IsObject(value))
+            return false;
+        if (value.TryGetProperty("call", out var call) && call.ValueKind == JsonValueKind.String)
+            depth++;
+        return depth > 5 || value.EnumerateObject().Any(member => FindFunctionDepthLimit(member.Value, depth));
     }
 
     private static bool DeclaresProperty(LegacyCatalog catalogue, JsonElement component, string name) =>
@@ -203,12 +226,17 @@ public sealed class LegacySurfaceState
         return new("IntegrityError", "/surfaceId", message);
     }
 
-    private static JsonElement CreateErrorEnvelope(JsonElement envelope, string id, string code, string message) =>
-        ProtocolSchemas.Parse(new JsonObject
+    private static JsonElement CreateErrorEnvelope(JsonElement envelope, string id, string code, string message, string? path = null)
+    {
+        var error = new JsonObject { ["code"] = code, ["surfaceId"] = id, ["message"] = message };
+        if (path is not null)
+            error["path"] = path;
+        return ProtocolSchemas.Parse(new JsonObject
         {
             ["version"] = envelope.GetProperty("version").GetString(),
-            ["error"] = new JsonObject { ["code"] = code, ["surfaceId"] = id, ["message"] = message }
+            ["error"] = error
         }.ToJsonString());
+    }
 
     private static int EncodedSize(JsonElement value) =>
         value.ValueKind == JsonValueKind.Undefined ? 0 : Encoding.UTF8.GetByteCount(value.GetRawText());

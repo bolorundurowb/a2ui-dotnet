@@ -28,7 +28,33 @@ internal static class LegacySurfaceCases
             "test_v09_topology_circular_reference_error" or "test_v09_topology_dangling_child_reference_error" or
             "test_v09_topology_self_reference_error" or "test_v09_topology_orphaned_component_error" or
             "test_v09_topology_missing_root_component_error" or "test_v09_topology_template_child_reachable" or
-            "test_v09_multi_surface_independent_roots";
+            "test_v09_multi_surface_independent_roots" or
+            "test_recursion_limit_function_call_depth_exceeded_error" or
+            "test_v09_unknown_component_type" or
+            "test_v09_unknown_component_property" or
+            "test_v09_unknown_nested_function" or
+            "test_v09_multiple_component_validation_errors" or
+            "test_v09_topology_duplicate_component_id_error" or
+            "test_v09_topology_template_dangling_reference_error" or
+            "test_v09_invalid_binding_path_error" or
+            "test_v09_component_nesting_depth_limit_exceeded_error" or
+            "test_v09_component_nesting_depth_within_limit" or
+            "test_v09_data_model_nesting_depth_limit_exceeded_error" or
+            "test_v09_multi_surface_missing_root_error" or
+            "test_v09_incremental_update_without_root" or
+            "test_v09_incremental_update_self_reference_error" or
+            "test_v09_incremental_update_circular_reference_error" or
+            "test_v09_incremental_update_duplicate_component_id_error" or
+            "test_v09_topology_structured_array_item_dangling_child_error" or
+            "test_v09_topology_plain_string_property_not_treated_as_child_ref" or
+            "test_v09_topology_component_id_array_dangling_reference_error" or
+            "test_v09_topology_component_id_array_child_reachable" or
+            "test_v09_topology_component_id_array_partial_dangling_reference_error" or
+            "test_v09_topology_component_id_array_circular_reference_error" or
+            "test_v09_theme_schema_validation_error" or
+            "test_v09_incremental_update_same_component_id_across_messages" or
+            "test_validator_theme_schema" or
+            "test_v09_allowed_callers_does_not_restrict_bindings";
 
     internal static void Run(JsonElement test, string assets)
     {
@@ -40,12 +66,17 @@ internal static class LegacySurfaceCases
                 // The pinned harness registers these fixture aliases for the Basic Catalogue.
                 catalogues.TryAdd("test-catalog", basic);
                 catalogues.TryAdd("v09-cat", basic);
+                catalogues.TryAdd("https://a2ui.org/basic-catalog", basic);
             }
         if (test.TryGetProperty("catalogs", out var inline))
             foreach (var catalogue in inline.EnumerateArray())
                 Register(Encoding.UTF8.GetBytes(catalogue.GetRawText()), catalogues);
 
-        var strict = test.TryGetProperty("strictMode", out var mode) && mode.GetBoolean();
+        if (test.TryGetProperty("catalog", out var single))
+            Register(Encoding.UTF8.GetBytes(single.GetRawText()), catalogues);
+
+        var strict = test.TryGetProperty("strictMode", out var mode)
+            ? mode.GetBoolean() : test.GetProperty("action").ValueEquals("validate");
         var state = new LegacySurfaceState(catalogues, validateCatalogue: strict, validateGraph: strict);
         if (test.TryGetProperty("steps", out var steps))
             foreach (var step in steps.EnumerateArray())

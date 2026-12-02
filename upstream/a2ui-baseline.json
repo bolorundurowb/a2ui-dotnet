@@ -86,6 +86,21 @@
       "path": "python/a2ui_agent/pyproject.toml",
       "type": "blob",
       "checksum": "639677673e2161e3612ee2af9c22ee96eda0cdee"
+    },
+    {
+      "path": "specification/v0_9",
+      "type": "tree",
+      "checksum": "a4ac4082610962eda062b14458725d15aa2221cc"
+    },
+    {
+      "path": "catalogs/vegachart/v0_9",
+      "type": "tree",
+      "checksum": "1c531582b0b5810b5d726ef035a56985880841c3"
+    },
+    {
+      "path": "catalogs/mcp/catalog.json",
+      "type": "blob",
+      "checksum": "336573651cdf57ec1844821c1998d0ee17e90d06"
     }
   ],
   "modules": [

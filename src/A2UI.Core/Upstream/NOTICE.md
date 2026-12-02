@@ -9,3 +9,5 @@ V091/common_types.json is from specification/v0_9_1/json at the same
 revision. Its contents also match specification/v0_9/json/common_types.json.
 V091/client_capabilities.json is from specification/v0_9_1/json at the same revision.
 V091/server_to_client.json is from specification/v0_9_1/json at the same revision.
+V091/basic_v09.json is the unmodified specification/v0_9/catalogs/basic/catalog.json
+at the same revision.

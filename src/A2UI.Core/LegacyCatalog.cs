@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace A2UI.Core;
 
 /// <summary>An owned A2UI 0.9 or 0.9.1 catalogue with offline component validation.</summary>
-public sealed class LegacyCatalog
+public sealed partial class LegacyCatalog
 {
     private readonly SchemaValidator _validator;
     private readonly JsonElement _validationDocument;
@@ -29,6 +29,13 @@ public sealed class LegacyCatalog
         foreach (var common in ProtocolSchemas.CommonTypesV091.GetProperty("$defs").EnumerateObject())
             if (!definitions.ContainsKey(common.Name))
                 definitions[common.Name] = new JsonObject { ["$ref"] = "common_types.json#/$defs/" + common.Name };
+        if (!definitions.ContainsKey("anyFunction") && document["functions"] is JsonObject functions)
+        {
+            var choices = new JsonArray();
+            foreach (var (name, _) in functions)
+                choices.Add((JsonNode)new JsonObject { ["$ref"] = "#" + WireJson.Path("/functions", name) });
+            definitions["anyFunction"] = choices.Count == 0 ? JsonValue.Create(false) : new JsonObject { ["oneOf"] = choices };
+        }
         if (!document.ContainsKey("$defs"))
             document["$defs"] = definitions;
         _validationDocument = ProtocolSchemas.Parse(document.ToJsonString());
@@ -50,11 +57,23 @@ public sealed class LegacyCatalog
     /// <returns>Whether the document was loaded.</returns>
     public static bool TryLoad(ReadOnlyMemory<byte> utf8, out LegacyCatalog? catalog, out A2uiDiagnostic? diagnostic)
     {
+        return TryLoad(utf8, null, out catalog, out diagnostic);
+    }
+
+    /// <summary>Loads a legacy catalogue using an optional host-assigned catalogue ID.</summary>
+    /// <param name="utf8">The complete UTF-8 catalogue document.</param>
+    /// <param name="catalogId">The host-assigned ID, or null to keep the document ID.</param>
+    /// <param name="catalog">The owned catalogue on success.</param>
+    /// <param name="diagnostic">The reason loading failed, if any.</param>
+    /// <returns>Whether the document was loaded.</returns>
+    public static bool TryLoad(ReadOnlyMemory<byte> utf8, string? catalogId, out LegacyCatalog? catalog, out A2uiDiagnostic? diagnostic)
+    {
         catalog = null;
         if (!WireJson.TryReadMessage(utf8, WireMessage.DefaultMaxEncodedBytes, out var definition, out diagnostic))
             return false;
-        if (!WireJson.IsObject(definition) || !definition.TryGetProperty("catalogId", out var id) ||
-            id.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(id.GetString()))
+        if (!WireJson.IsObject(definition) || (catalogId is null
+            ? !definition.TryGetProperty("catalogId", out var id) || id.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(id.GetString())
+            : string.IsNullOrWhiteSpace(catalogId)))
         {
             diagnostic = new("CatalogError", "/catalogId", "Expected a catalogue ID.");
             return false;
@@ -87,6 +106,12 @@ public sealed class LegacyCatalog
                     diagnostic = problem with { Code = "CatalogError" };
                     return false;
                 }
+        }
+        if (catalogId is not null)
+        {
+            var assigned = JsonNode.Parse(definition.GetRawText())!.AsObject();
+            assigned["catalogId"] = catalogId;
+            definition = ProtocolSchemas.Parse(assigned.ToJsonString());
         }
         catalog = new(definition);
         return true;

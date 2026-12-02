@@ -119,6 +119,16 @@ internal sealed class SchemaValidator(Func<string, JsonElement?> resolve, bool d
                     if (!DataPointer.TryParse(absolutePath, out _))
                         return new(new A2uiDiagnostic("invalidPath", WireJson.Path(path, "@path"), "Invalid path syntax or depth."));
                 }
+                if (parts.Length == 2 && parts[1] == "/$defs/DataBinding" &&
+                    targetDocument.Value.TryGetProperty("$id", out var legacyId) &&
+                    legacyId.ValueKind == JsonValueKind.String &&
+                    legacyId.ValueEquals("https://a2ui.org/specification/v0_9/common_types.json") &&
+                    WireJson.IsObject(value) && value.TryGetProperty("path", out var legacyPath))
+                {
+                    var pointer = legacyPath.GetString()!;
+                    if (!DataPointer.TryParse(pointer.StartsWith('/') ? pointer : "/" + pointer, out _))
+                        return new(new A2uiDiagnostic("invalidPath", WireJson.Path(path, "path"), "Invalid path syntax."));
+                }
                 result.Merge(referenced);
             }
         }
