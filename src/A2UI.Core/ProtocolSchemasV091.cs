@@ -27,6 +27,13 @@ public static partial class ProtocolSchemas
         return null;
     }
 
+    internal static JsonElement ClientCapabilitiesV091 => LegacyCapabilities.Schema;
+
+    private static class LegacyCapabilities
+    {
+        internal static readonly JsonElement Schema = Read("V091.client_capabilities.json");
+    }
+
     private static class LegacyCommonTypes
     {
         internal static readonly JsonElement Schema = Read("V091.common_types.json");

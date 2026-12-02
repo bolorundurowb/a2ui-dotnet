@@ -68,7 +68,10 @@ foreach (var suite in new[] { "core", "agent" })
             var legacyCommonType = path == CommonTypesV091Cases.Path && profile == "0.9.1";
             var legacyStandaloneFunction = path == "conformance/core/functions.yaml" && profile == "0.9.1" &&
                 FunctionCases.IsStandaloneEvaluation(test);
-            var legacyCase = legacyCommonType || legacyStandaloneFunction || DirectJsonV091Checks.Handles(path, id);
+            var legacyRendererCapabilities = path == "conformance/core/message_processor_v0_9.yaml" &&
+                ReadString(test, "action") == "get_renderer_capabilities";
+            var legacyWire = LegacyWireCases.Handles(path, id, profile);
+            var legacyCase = legacyWire || legacyRendererCapabilities || legacyCommonType || legacyStandaloneFunction || DirectJsonV091Checks.Handles(path, id);
             if (!legacyCase && !IsSharedPathCase(path, test) && ProfileCases.Classify(path, id) is { } classification)
             {
                 var status = profile == "0.9.1" && classification.Status == "excluded" ? "pending" : classification.Status;
@@ -160,6 +163,10 @@ foreach (var suite in new[] { "core", "agent" })
                 {
                     if (legacyCommonType)
                         CommonTypesV091Cases.Run(test, assets);
+                    else if (legacyWire)
+                        LegacyWireCases.Run(test, assets);
+                    else if (legacyRendererCapabilities)
+                        RendererCapabilitiesV091Cases.Run(test);
                     else if (legacyStandaloneFunction)
                         FunctionCases.Run(assets, test);
                     else if (path == DirectJsonV091Checks.ParserPath)

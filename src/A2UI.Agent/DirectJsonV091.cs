@@ -26,18 +26,13 @@ public static partial class DirectJson
                 buffer.Clear();
                 using (var writer = new Utf8JsonWriter(buffer))
                     entry.WriteTo(writer);
-                if (!WireJson.TryReadMessage(buffer.WrittenMemory, WireMessage.DefaultMaxEncodedBytes,
-                    out var envelope, out var diagnostic))
+                if (LegacyWire.ReadAgentMessage(buffer.WrittenMemory, out var envelope) is { } diagnostic)
                     return diagnostic;
                 if (V091Schemas.Validate(envelope, V091Schemas.ServerToClient) is { } error)
                     return error;
                 if (envelope.TryGetProperty("createSurface", out var create) &&
                     create.GetProperty("catalogId").GetString() != V091Schemas.CatalogId)
                     return Invalid("createSurface/catalogId", "Expected the A2UI 0.9.1 Basic Catalog.");
-                if (envelope.TryGetProperty("updateDataModel", out var update) &&
-                    update.TryGetProperty("path", out var path) &&
-                    !DataPointer.TryParse(path.GetString()!, dropEmptySegments: true, out _))
-                    return new("ValidationError", "/updateDataModel/path", "Invalid path syntax.");
                 validated.Add(envelope);
             }
             messages = validated.AsReadOnly();
@@ -67,9 +62,9 @@ public static partial class DirectJson
     internal static class V091Schemas
     {
         private const string BaseUri = "https://a2ui.org/specification/v0_9/";
-        internal static readonly JsonElement ServerToClient = Load("server_to_client.json");
+        internal static readonly JsonElement ServerToClient = ProtocolSchemas.GetLegacyAgentToRendererSchema("v0.9.1");
         internal static readonly JsonElement ClientToServer = Load("client_to_server.json");
-        internal static readonly JsonElement ClientCapabilities = Load("client_capabilities.json");
+        internal static readonly JsonElement ClientCapabilities = ProtocolSchemas.ClientCapabilitiesV091;
         private static readonly JsonElement Common = ProtocolSchemas.CommonTypesV091;
         private static readonly JsonElement Catalog = Load("catalog.json");
         internal static readonly string CatalogId = Catalog.GetProperty("catalogId").GetString()!;
