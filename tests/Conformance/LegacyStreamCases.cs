@@ -8,7 +8,15 @@ internal static class LegacyStreamCases
 {
     internal static bool Handles(string path, string id, string profile) =>
         profile == "0.9.1" && (path == "conformance/agent/direct_json/response_streaming.yaml" ||
-            path == "conformance/agent/legacy/streaming_parser.yaml" && id == "test_only_create_surface_v09");
+            path == "conformance/agent/legacy/streaming_parser.yaml" && id is
+                "test_only_create_surface_v09" or
+                "test_partial_json_and_incremental_yielding_v09" or
+                "test_data_model_after_components_v09" or
+                "test_cut_atomic_id_v09" or
+                "test_cut_cuttable_text_v09" or
+                "test_incremental_data_model_streaming_v09" or
+                "test_sniff_partial_component_enforces_required_fields_v09" or
+                "test_v09_path_heuristic_relative_path");
 
     internal static void Run(JsonElement test, string assets)
     {
@@ -21,8 +29,11 @@ internal static class LegacyStreamCases
         {
             [catalog!.Definition.GetProperty("catalogId").GetString()!] = catalog
         };
-        var keys = modern && args.TryGetProperty("progressive_keys", out var keyList)
-            ? keyList.EnumerateArray().Select(key => key.GetString()!).ToArray() : [];
+        var keys = modern
+            ? args.TryGetProperty("progressive_keys", out var keyList) ? ReadKeys(keyList) : []
+            : test.GetProperty("catalog").TryGetProperty("customCuttableKeys", out var custom)
+                ? ReadKeys(custom) : ["text", "title", "description", "label"];
+        static string[] ReadKeys(JsonElement list) => list.EnumerateArray().Select(key => key.GetString()!).ToArray();
         var wrapped = !modern || !args.TryGetProperty("wrapped", out var flag) || flag.GetBoolean();
         LegacyDirectJsonStream Create() => new(new LegacySurfaceState(definitions), keys, wrapped,
             modern && args.TryGetProperty("after_rejected_block", out _));
@@ -39,6 +50,12 @@ internal static class LegacyStreamCases
             var error = stream.Read(chunk, out var parts);
             if (step.TryGetProperty("expect_in_block", out var block))
                 CoreCases.Require(stream.InBlock == block.GetBoolean(), $"Step {n}: block state differs.");
+            if (step.TryGetProperty("expectError", out var oldError))
+            {
+                CoreCases.Require(error?.Message.Contains(oldError.GetString()!, StringComparison.Ordinal) == true,
+                    $"Step {n}: unexpected legacy diagnostic {error}.");
+                return;
+            }
             if (step.TryGetProperty("expect_error", out var expectedError))
             {
                 CompareError(error, expectedError, n);

@@ -148,6 +148,7 @@ M A2UI.Agent.Builder.IComponentBuilderNode.get_ComponentType [Public, Virtual, H
 M A2UI.Agent.Builder.IComponentBuilderNode.get_Id [Public, Virtual, HideBySig, VtableLayoutMask, Abstract, SpecialName] -> System.String? ()
 M A2UI.Agent.Builder.IComponentBuilderNode.set_Id [Public, Virtual, HideBySig, VtableLayoutMask, Abstract, SpecialName] -> System.Void (System.String? value [None])
 M A2UI.Agent.Builder.IdAllocator.Allocate [Public, HideBySig] -> System.String (System.String componentName [None], System.String? preferredId [None])
+M A2UI.Agent.Builder.V091.BuilderEnvelopes.Build [Public, Static, HideBySig] -> System.Collections.Generic.List`1[T][System.Text.Json.Nodes.JsonObject] (System.String surfaceId [None], System.Collections.Generic.IReadOnlyList`1[T][System.Text.Json.Nodes.JsonObject] components [None], System.String? catalogId [Optional, HasDefault] = , System.Collections.Generic.IReadOnlyDictionary`2[TKey,TValue][System.String, System.Object?]? dataModel [Optional, HasDefault] = , System.String version [Optional, HasDefault] = "v0.9")
 M A2UI.Agent.Builder.V10.AccessibilityAttributes.get_Description [Public, HideBySig, SpecialName] -> System.Object? ()
 M A2UI.Agent.Builder.V10.AccessibilityAttributes.get_Label [Public, HideBySig, SpecialName] -> System.Object? ()
 M A2UI.Agent.Builder.V10.AccessibilityAttributes.set_Description [Public, HideBySig, SpecialName] -> System.Void (System.Object? value [None])
@@ -660,6 +661,7 @@ T A2UI.Agent.Builder.ComponentRef [Public, Sealed, BeforeFieldInit] : System.Obj
 T A2UI.Agent.Builder.FlattenContext [Public, Sealed, BeforeFieldInit] : System.Object []
 T A2UI.Agent.Builder.IComponentBuilderNode [Public, ClassSemanticsMask, Abstract, BeforeFieldInit] :  []
 T A2UI.Agent.Builder.IdAllocator [Public, Sealed, BeforeFieldInit] : System.Object []
+T A2UI.Agent.Builder.V091.BuilderEnvelopes [Public, Abstract, Sealed, BeforeFieldInit] : System.Object []
 T A2UI.Agent.Builder.V10.AccessibilityAttributes [Public, Sealed, BeforeFieldInit] : System.Object []
 T A2UI.Agent.Builder.V10.Action [Public, Sealed, BeforeFieldInit] : System.Object []
 T A2UI.Agent.Builder.V10.ActionEvent [Public, Sealed, BeforeFieldInit] : System.Object []
