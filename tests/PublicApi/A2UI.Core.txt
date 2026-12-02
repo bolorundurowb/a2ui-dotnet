@@ -234,6 +234,10 @@ M A2UI.Core.HostFunctionCall.set_CatalogId [Public, HideBySig, SpecialName] -> S
 M A2UI.Core.HostFunctionCall.set_Name [Public, HideBySig, SpecialName] -> System.Void (System.String value [None])
 M A2UI.Core.HostFunctionCall.set_SurfaceId [Public, HideBySig, SpecialName] -> System.Void (System.String value [None])
 M A2UI.Core.HostFunctionCall.set_UserInitiated [Public, HideBySig, SpecialName] -> System.Void (System.Boolean value [None])
+M A2UI.Core.LegacyCatalog.ToJson [Public, HideBySig] -> System.String ()
+M A2UI.Core.LegacyCatalog.TryLoad [Public, Static, HideBySig] -> System.Boolean (System.ReadOnlyMemory`1[T][System.Byte] utf8 [None], A2UI.Core.LegacyCatalog?& catalog [Out], A2UI.Core.A2uiDiagnostic?& diagnostic [Out])
+M A2UI.Core.LegacyCatalog.ValidateComponent [Public, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.Text.Json.JsonElement component [None])
+M A2UI.Core.LegacyCatalog.get_Definition [Public, HideBySig, SpecialName] -> System.Text.Json.JsonElement ()
 M A2UI.Core.LegacyWire.ReadAgentMessage [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.ReadOnlyMemory`1[T][System.Byte] utf8 [None], System.Text.Json.JsonElement& message [Out])
 M A2UI.Core.NodeResolver.Dispose [Public, Final, Virtual, HideBySig, VtableLayoutMask] -> System.Void ()
 M A2UI.Core.NodeResolver.Invoke [Public, HideBySig] -> A2UI.Core.ActionResult (A2UI.Core.ResolvedNode node [None], System.String property [None], System.Boolean userInitiated [Optional, HasDefault] = True, System.Nullable`1[System.Text.Json.JsonElement] metadata [Optional, HasDefault] = )
@@ -433,6 +437,7 @@ P A2UI.Core.HostFunctionCall.CatalogId : System.String () init
 P A2UI.Core.HostFunctionCall.Name : System.String () init
 P A2UI.Core.HostFunctionCall.SurfaceId : System.String () init
 P A2UI.Core.HostFunctionCall.UserInitiated : System.Boolean () init
+P A2UI.Core.LegacyCatalog.Definition : System.Text.Json.JsonElement ()
 P A2UI.Core.NodeResolver.Nodes : System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.ResolvedNode] ()
 P A2UI.Core.ProtocolSchemas.AgentToRenderer : System.Text.Json.JsonElement ()
 P A2UI.Core.ProtocolSchemas.CommonTypes : System.Text.Json.JsonElement ()
@@ -504,6 +509,7 @@ T A2UI.Core.FunctionEvaluator [Public, Sealed, BeforeFieldInit] : System.Object 
 T A2UI.Core.GraphValidationOptions [Public, Sealed, BeforeFieldInit] : System.Object [System.IEquatable`1[A2UI.Core.GraphValidationOptions]]
 T A2UI.Core.HostFunction [Public, Sealed] : System.MulticastDelegate [System.ICloneable, System.Runtime.Serialization.ISerializable]
 T A2UI.Core.HostFunctionCall [Public, Sealed, BeforeFieldInit] : System.Object [System.IEquatable`1[A2UI.Core.HostFunctionCall]]
+T A2UI.Core.LegacyCatalog [Public, Sealed, BeforeFieldInit] : System.Object []
 T A2UI.Core.LegacyWire [Public, Abstract, Sealed, BeforeFieldInit] : System.Object []
 T A2UI.Core.NodeResolver [Public, Sealed, BeforeFieldInit] : System.Object [System.IDisposable]
 T A2UI.Core.ProtocolSchemas [Public, Abstract, Sealed, BeforeFieldInit] : System.Object []
