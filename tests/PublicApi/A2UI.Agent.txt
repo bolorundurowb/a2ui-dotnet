@@ -329,6 +329,7 @@ M A2UI.Agent.ExpressPart.set_Content [Public, HideBySig, SpecialName] -> System.
 M A2UI.Agent.ExpressPart.set_IsFinal [Public, HideBySig, SpecialName] -> System.Void (System.Boolean value [None])
 M A2UI.Agent.ExpressPart.set_IsPayload [Public, HideBySig, SpecialName] -> System.Void (System.Boolean value [None])
 M A2UI.Agent.ExpressPrompt.Create [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (A2UI.Core.CatalogRegistry catalogs [None], A2UI.Agent.ExpressPrompt?& prompt [Out], System.Collections.Generic.IEnumerable`1[T][System.String]? examples [Optional, HasDefault] = , System.Collections.Generic.IEnumerable`1[T][System.String]? allowedMessages [Optional, HasDefault] = )
+M A2UI.Agent.ExpressPrompt.CreateV091 [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.Text.Json.JsonElement catalogue [None], A2UI.Agent.ExpressPrompt?& prompt [Out])
 M A2UI.Agent.ExpressPrompt.ToSkill [Public, Final, Virtual, HideBySig, VtableLayoutMask] -> System.String ()
 M A2UI.Agent.ExpressPrompt.ToSkillFile [Public, Final, Virtual, HideBySig, VtableLayoutMask] -> A2UI.Agent.SkillFile ()
 M A2UI.Agent.ExpressPrompt.get_Text [Public, Final, Virtual, HideBySig, VtableLayoutMask, SpecialName] -> System.String ()

@@ -107,6 +107,36 @@ public sealed class ExpressPrompt : IAgentPrompt
         return null;
     }
 
+    /// <summary>Builds Express syntax and catalogue signatures for an A2UI 0.9 or 0.9.1 catalogue.</summary>
+    /// <param name="catalogue">The active legacy catalogue definition.</param>
+    /// <param name="prompt">The rendered snippet on success.</param>
+    /// <returns>A diagnostic if the catalogue lacks the expected legacy metadata or schema maps.</returns>
+    public static A2uiDiagnostic? CreateV091(JsonElement catalogue, out ExpressPrompt? prompt)
+    {
+        prompt = null;
+        if (catalogue.ValueKind != JsonValueKind.Object)
+            return new("CatalogError", "", "Expected a catalogue object.");
+        if (catalogue.TryGetProperty("protocolVersion", out var version) &&
+            (version.ValueKind != JsonValueKind.String || version.GetString() is not ("0.9" or "v0.9" or "0.9.1" or "v0.9.1")))
+            return new("CatalogError", "/protocolVersion", "Expected an A2UI 0.9 or 0.9.1 catalogue.");
+        if (!catalogue.TryGetProperty("catalogId", out var id) || id.ValueKind != JsonValueKind.String ||
+            string.IsNullOrWhiteSpace(id.GetString()))
+            return new("CatalogError", "/catalogId", "Expected a catalogue ID.");
+        foreach (var map in new[] { "components", "functions" })
+            if (catalogue.TryGetProperty(map, out var definitions) &&
+                (definitions.ValueKind != JsonValueKind.Object ||
+                 definitions.EnumerateObject().Any(entry => entry.Value.ValueKind != JsonValueKind.Object)))
+                return new("CatalogError", "/" + map, "Expected a map of schema objects.");
+
+        var catalogueId = id.GetString()!;
+        var helper = new CatalogHelper(catalogueId, catalogue);
+        var helpers = new Dictionary<string, CatalogHelper>(StringComparer.Ordinal) { [catalogueId] = helper };
+        var root = ExpressPromptSignatures.ExampleRootComponent(helpers);
+        var rules = ExpressPromptRules.BuildBaseRules(false, null, [], root, 1);
+        prompt = new(rules + "\n\n" + ExpressPromptSignatures.CatalogSection(helper));
+        return null;
+    }
+
     internal ExpressPromptSections ReadSections() =>
         new(SplitBase(Text), SplitCatalog(Text), SplitExamples(Text));
 

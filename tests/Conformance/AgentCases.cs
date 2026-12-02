@@ -357,6 +357,24 @@ internal static class AgentCases
         }
     }
 
+    internal static void RunLegacyExpressPrompt(JsonElement test, string assets)
+    {
+        var file = test.GetProperty("args").GetProperty("catalogs")[0].GetProperty("catalog").GetString()!;
+        using var catalogue = JsonDocument.Parse(LoadCatalogBytes(file, assets));
+        var diagnostic = ExpressPrompt.CreateV091(catalogue.RootElement, out var prompt);
+        Require(diagnostic is null && prompt is not null, $"Legacy Express prompt generation failed: {diagnostic}");
+        CheckPromptFragments(test, prompt!);
+    }
+
+    private static void CheckPromptFragments(JsonElement test, IAgentPrompt prompt)
+    {
+        foreach (var group in new[] { "expect_contains", "expect_absent" })
+            if (test.TryGetProperty(group, out var fragments))
+                foreach (var fragment in fragments.EnumerateArray())
+                    Require(prompt.Text.Contains(fragment.GetString()!, StringComparison.Ordinal) ==
+                        (group == "expect_contains"), $"Unexpected prompt content for {fragment}.");
+    }
+
     private static void CheckPrompt(JsonElement test, string assets)
     {
         var args = test.GetProperty("args");
@@ -398,11 +416,7 @@ internal static class AgentCases
             var actual = CatalogInference.AgentCallableFunctions(registry).Order(StringComparer.Ordinal).ToArray();
             Require(actual.SequenceEqual(expected), "Callable function names differ.");
         }
-        foreach (var group in new[] { "expect_contains", "expect_absent" })
-            if (test.TryGetProperty(group, out var fragments))
-                foreach (var fragment in fragments.EnumerateArray())
-                    Require(prompt!.Text.Contains(fragment.GetString()!, StringComparison.Ordinal) ==
-                        (group == "expect_contains"), $"Unexpected prompt content for {fragment}.");
+        CheckPromptFragments(test, prompt!);
         if (test.TryGetProperty("expect_file", out var file))
         {
             var expected = File.ReadAllText(Path.Combine(assets, "conformance", file.GetString()!)).ReplaceLineEndings("\n").Trim();

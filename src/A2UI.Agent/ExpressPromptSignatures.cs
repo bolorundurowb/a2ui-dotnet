@@ -8,11 +8,13 @@ namespace A2UI.Agent;
 /// <summary>Catalog signature rendering for Express prompts.</summary>
 internal static partial class ExpressPromptSignatures
 {
-    internal static string CatalogSection(CatalogHelper helper, CatalogRegistry catalogs, string catalogId, JsonElement definition)
+    internal static string CatalogSection(CatalogHelper helper, CatalogRegistry catalogs, string catalogId, JsonElement definition) =>
+        CatalogSection(helper, CatalogInstructions(helper, catalogs, catalogId, definition));
+
+    internal static string CatalogSection(CatalogHelper helper, string instructions = "")
     {
         var components = ComponentSignatures(helper);
         var functions = FunctionSignatures(helper, helper.Functions.Keys.Order(StringComparer.Ordinal));
-        var instructions = CatalogInstructions(helper, catalogs, catalogId, definition);
         return
             $"""
             ## Positional Component Signatures

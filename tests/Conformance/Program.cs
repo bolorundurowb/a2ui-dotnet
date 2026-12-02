@@ -71,7 +71,8 @@ foreach (var suite in new[] { "core", "agent" })
             var legacyRendererCapabilities = path == "conformance/core/message_processor_v0_9.yaml" &&
                 ReadString(test, "action") == "get_renderer_capabilities";
             var legacyWire = LegacyWireCases.Handles(path, id, profile);
-            var legacyCase = legacyWire || legacyRendererCapabilities || legacyCommonType || legacyStandaloneFunction || DirectJsonV091Checks.Handles(path, id);
+            var legacyExpressPrompt = path == "conformance/agent/express/prompt_generator.yaml" && profile == "0.9.1";
+            var legacyCase = legacyExpressPrompt || legacyWire || legacyRendererCapabilities || legacyCommonType || legacyStandaloneFunction || DirectJsonV091Checks.Handles(path, id);
             if (!legacyCase && !IsSharedPathCase(path, test) && ProfileCases.Classify(path, id) is { } classification)
             {
                 var status = profile == "0.9.1" && classification.Status == "excluded" ? "pending" : classification.Status;
@@ -163,6 +164,8 @@ foreach (var suite in new[] { "core", "agent" })
                 {
                     if (legacyCommonType)
                         CommonTypesV091Cases.Run(test, assets);
+                    else if (legacyExpressPrompt)
+                        AgentCases.RunLegacyExpressPrompt(test, assets);
                     else if (legacyWire)
                         LegacyWireCases.Run(test, assets);
                     else if (legacyRendererCapabilities)
