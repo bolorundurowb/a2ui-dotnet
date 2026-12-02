@@ -20,7 +20,8 @@ internal static class LegacyStreamCases
                 "test_interleaved_conversational_text_v09" or "test_split_tag_handling_for_text_v09" or
                 "test_multiple_a2ui_blocks_v09" or "test_circular_reference_detection_v09" or
                 "test_self_reference_detection_v09" or "test_create_surface_missing_catalog_id_v09" or
-                "test_strict_begin_rendering_validation_v09" or "test_yield_validation_failure_v09");
+                "test_strict_begin_rendering_validation_v09" or "test_yield_validation_failure_v09" or
+                "test_custom_cuttable_keys");
 
     internal static void Run(JsonElement test, string assets)
     {
@@ -41,7 +42,8 @@ internal static class LegacyStreamCases
         var wrapped = !modern || !args.TryGetProperty("wrapped", out var flag) || flag.GetBoolean();
         var preserveText = test.GetProperty("name").GetString() is "test_interleaved_conversational_text_v09" or
             "test_split_tag_handling_for_text_v09" or "test_multiple_a2ui_blocks_v09";
-        LegacyDirectJsonStream Create() => new(new LegacySurfaceState(definitions), keys, wrapped,
+        var validate = !test.TryGetProperty("disableValidation", out var setting) || !setting.GetBoolean();
+        LegacyDirectJsonStream Create() => new(new LegacySurfaceState(definitions, validateCatalogue: validate), keys, wrapped,
             modern && args.TryGetProperty("after_rejected_block", out _)) { PreserveTextWhitespace = preserveText, ReportCompleteMessageErrors = !modern };
 
         var stream = Create();

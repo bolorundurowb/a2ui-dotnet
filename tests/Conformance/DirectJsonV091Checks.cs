@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using A2UI.Agent;
+using A2UI.Core;
 
 internal static class DirectJsonV091Checks
 {
@@ -21,6 +22,41 @@ internal static class DirectJsonV091Checks
             "test_v09_child_list_template_missing_path_error" or
             "test_v09_function_argument_schema_mismatch_error" or
             "test_v09_update_data_model_invalid_path_error";
+
+    internal static bool HandlesPromptOrLoad(string path, string id) => path == InferencePath && id is
+        "test_generate_system_prompt_with_schema" or "test_generate_system_prompt_v0_9_common_types" or
+        "test_manager_keeps_strict_validation" or "test_schema_manager_init_custom_catalog";
+
+    internal static void RunPromptOrLoad(JsonElement test, string assets)
+    {
+        if (test.GetProperty("action").ValueEquals("generate_prompt"))
+        {
+            var args = test.GetProperty("args");
+            var application = DirectJsonPrompt.CreateV091(LegacyCatalog.BasicV09, args.GetProperty("roleDescription").GetString()!,
+                args.GetProperty("includeSchema").GetBoolean(), version: "v" + args.GetProperty("version").GetString());
+            foreach (var part in test.GetProperty("expectContains").EnumerateArray())
+                Require(application.Text.Contains(part.GetString()!, StringComparison.Ordinal), $"Expected prompt text {part}.");
+            return;
+        }
+
+        var definitions = new List<JsonElement>();
+        foreach (var config in test.GetProperty("catalogConfigs").EnumerateArray())
+        {
+            var path = Path.Combine(assets, "conformance", config.GetProperty("path").GetString()!);
+            Require(LegacyCatalog.TryLoad(File.ReadAllBytes(path), out var catalog, out var error), $"Catalogue load failed: {error}");
+            definitions.Add(catalog!.Definition);
+        }
+        var expected = test.GetProperty("expect");
+        if (expected.TryGetProperty("supportedCatalogIds", out var ids))
+        {
+            var error = RendererCapabilitiesV091.Create(definitions, false, out var capabilities);
+            Require(error is null && CoreCases.Equal(ids, capabilities.GetProperty("v0.9").GetProperty("supportedCatalogIds")),
+                $"Catalogue IDs differ: {error}");
+        }
+        else
+            foreach (var entry in expected.EnumerateObject())
+                Require(CoreCases.Equal(entry.Value, definitions[0].GetProperty(entry.Name)), $"Catalogue field '{entry.Name}' differs.");
+    }
 
     internal static void RunCatalogueCase(JsonElement test)
     {

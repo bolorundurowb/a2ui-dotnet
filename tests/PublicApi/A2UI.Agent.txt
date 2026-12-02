@@ -290,6 +290,7 @@ M A2UI.Agent.DirectJsonPart.set_Content [Public, HideBySig, SpecialName] -> Syst
 M A2UI.Agent.DirectJsonPart.set_IsFinal [Public, HideBySig, SpecialName] -> System.Void (System.Boolean value [None])
 M A2UI.Agent.DirectJsonPart.set_IsPayload [Public, HideBySig, SpecialName] -> System.Void (System.Boolean value [None])
 M A2UI.Agent.DirectJsonPrompt.Create [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (A2UI.Core.CatalogRegistry catalogs [None], A2UI.Agent.DirectJsonPrompt?& prompt [Out], System.Collections.Generic.IEnumerable`1[T][System.String]? examples [Optional, HasDefault] = , System.Collections.Generic.IEnumerable`1[T][System.String]? allowedMessages [Optional, HasDefault] = )
+M A2UI.Agent.DirectJsonPrompt.CreateV091 [Public, Static, HideBySig] -> A2UI.Agent.DirectJsonPrompt (A2UI.Core.LegacyCatalog catalog [None], System.String roleDescription [None], System.Boolean includeSchema [Optional, HasDefault] = True, System.String? workflowDescription [Optional, HasDefault] = , System.String? uiDescription [Optional, HasDefault] = , System.String version [Optional, HasDefault] = "v0.9")
 M A2UI.Agent.DirectJsonPrompt.ToSkill [Public, Final, Virtual, HideBySig, VtableLayoutMask] -> System.String ()
 M A2UI.Agent.DirectJsonPrompt.ToSkillFile [Public, Final, Virtual, HideBySig, VtableLayoutMask] -> A2UI.Agent.SkillFile ()
 M A2UI.Agent.DirectJsonPrompt.get_Text [Public, Final, Virtual, HideBySig, VtableLayoutMask, SpecialName] -> System.String ()

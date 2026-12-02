@@ -10,15 +10,16 @@ public sealed class DirectJsonPrompt : IAgentPrompt
 {
     private static readonly JsonSerializerOptions Options = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private readonly string _text;
+    private readonly string _wireVersion;
 
-    private DirectJsonPrompt(string text) => _text = text;
+    private DirectJsonPrompt(string text, string wireVersion = WireMessage.Version) => (_text, _wireVersion) = (text, wireVersion);
 
     /// <summary>The prompt snippet generated from the negotiated catalog definitions.</summary>
     public string Text => _text;
 
     /// <summary>Renders this prompt as a self-contained skill document.</summary>
     /// <returns>Markdown with skill frontmatter and the generated instructions.</returns>
-    public string ToSkill() => "---\nname: a2ui-direct-json\ndescription: Generate A2UI 1.0 Direct JSON responses.\n---\n\n" + Text.Trim() + "\n";
+    public string ToSkill() => $"---\nname: a2ui-direct-json\ndescription: Generate A2UI {_wireVersion} Direct JSON responses.\n---\n\n" + Text.Trim() + "\n";
 
     /// <summary>Creates a file containing the generated monolithic skill.</summary>
     /// <returns>The skill document and its default export path.</returns>
@@ -65,9 +66,7 @@ public sealed class DirectJsonPrompt : IAgentPrompt
         if (common["$defs"]!.AsObject().Count != 0)
             sections.Add("### Common Types Schema:\n" + common.ToJsonString(Options));
 
-        using var stream = typeof(DirectJsonPrompt).Assembly.GetManifestResourceStream("A2UI.Agent.Upstream.Workflow.txt")!;
-        using var reader = new StreamReader(stream);
-        var blocks = new List<string> { reader.ReadToEnd().ReplaceLineEndings("\n"), Block(sections) };
+        var blocks = new List<string> { ReadWorkflow(), Block(sections) };
         foreach (var document in documents)
             blocks.Add(Block(["### Catalog Schema:\n" + document.ToJsonString(Options)]));
         if (examples is not null)
@@ -86,6 +85,45 @@ public sealed class DirectJsonPrompt : IAgentPrompt
         }
         prompt = new(string.Join("\n\n", blocks));
         return null;
+    }
+
+    /// <summary>Creates Direct JSON instructions for a legacy A2UI agent and its active catalogue.</summary>
+    /// <param name="catalog">The active legacy catalogue.</param>
+    /// <param name="roleDescription">The role of the model receiving the prompt.</param>
+    /// <param name="includeSchema">Whether to include the versioned wire, common types and catalogue schemas.</param>
+    /// <param name="workflowDescription">Additional steps specific to the host's workflow.</param>
+    /// <param name="uiDescription">Additional instructions for the user interface.</param>
+    /// <param name="version">The legacy wire version to describe.</param>
+    /// <returns>The rendered prompt.</returns>
+    public static DirectJsonPrompt CreateV091(LegacyCatalog catalog, string roleDescription, bool includeSchema = true,
+        string? workflowDescription = null, string? uiDescription = null, string version = "v0.9")
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(roleDescription);
+        if (version is not ("v0.9" or "v0.9.1"))
+            throw new ArgumentOutOfRangeException(nameof(version));
+
+        var blocks = new List<string> { roleDescription.Trim(), "## Workflow Description:\n\n" + ReadWorkflow().Trim() };
+        if (!string.IsNullOrWhiteSpace(workflowDescription))
+            blocks.Add(workflowDescription.Trim());
+        if (!string.IsNullOrWhiteSpace(uiDescription))
+            blocks.Add("## UI Description:\n\n" + uiDescription.Trim());
+
+        if (includeSchema)
+            blocks.Add(Block([
+                "### Server To Client Schema:\n" + ProtocolSchemas.GetLegacyAgentToRendererSchema(version).GetRawText(),
+                "### Common Types Schema:\n" + ProtocolSchemas.CommonTypesV091.GetRawText(),
+                "### Catalog Schema:\n" + catalog.ToJson()
+            ]));
+
+        return new(string.Join("\n\n", blocks), version);
+    }
+
+    private static string ReadWorkflow()
+    {
+        using var stream = typeof(DirectJsonPrompt).Assembly.GetManifestResourceStream("A2UI.Agent.Upstream.Workflow.txt")!;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd().ReplaceLineEndings("\n");
     }
 
     private static string Block(IEnumerable<string> sections) =>

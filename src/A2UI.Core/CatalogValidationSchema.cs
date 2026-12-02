@@ -16,18 +16,23 @@ internal sealed class CatalogValidationSchema
     private readonly JsonObject _common;
     private readonly JsonObject _local;
     private readonly string? _sourceId;
+    private readonly bool _legacy;
+    private readonly HashSet<string> _consumedMixins = new(StringComparer.Ordinal);
+    private readonly HashSet<(bool Shared, string Name)> _activeMixins = new();
     private readonly HashSet<string> _referenced = new(StringComparer.Ordinal);
 
-    private CatalogValidationSchema(JsonObject source)
+    private CatalogValidationSchema(JsonObject source, bool legacy)
     {
         _source = source;
-        _common = JsonNode.Parse(ProtocolSchemas.CommonTypes.GetRawText())!["$defs"]!.AsObject();
+        _legacy = legacy;
+        var common = legacy ? ProtocolSchemas.CommonTypesV091 : ProtocolSchemas.CommonTypes;
+        _common = JsonNode.Parse(common.GetRawText())!["$defs"]!.AsObject();
         _local = source["$defs"] as JsonObject ?? new JsonObject();
         _sourceId = source["$id"]?.GetValue<string>();
     }
 
-    internal static JsonElement Create(JsonElement definition) =>
-        ProtocolSchemas.Parse(new CatalogValidationSchema(JsonNode.Parse(definition.GetRawText())!.AsObject()).Build().ToJsonString());
+    internal static JsonElement Create(JsonElement definition, bool legacy = false) =>
+        ProtocolSchemas.Parse(new CatalogValidationSchema(JsonNode.Parse(definition.GetRawText())!.AsObject(), legacy).Build().ToJsonString());
 
     private JsonObject Build()
     {
@@ -40,7 +45,9 @@ internal sealed class CatalogValidationSchema
         {
             var flattened = new JsonObject();
             foreach (var component in components)
-                flattened[component.Key] = Flatten(component.Value!.AsObject());
+                flattened[component.Key] = component.Value is JsonObject definition
+                    ? Flatten(component.Key, definition)
+                    : component.Value?.DeepClone();
             schema["components"] = flattened;
         }
 
@@ -48,9 +55,15 @@ internal sealed class CatalogValidationSchema
         {
             var rewritten = (JsonObject)functions.DeepClone();
             Rewrite(rewritten, commonContext: false, hoist: true, schemaMap: true);
+            if (_legacy)
+                foreach (var (_, entry) in rewritten)
+                    if (entry is JsonObject function)
+                        CloseLegacyFunction(function);
             schema["functions"] = rewritten;
         }
 
+        if (_legacy && schema["protocolVersion"] is JsonValue version && version.TryGetValue<string>(out var declared))
+            schema["protocolVersion"] = declared.Trim().TrimStart('v');
         schema["$defs"] = BuildDefinitions();
         return schema;
     }
@@ -58,6 +71,10 @@ internal sealed class CatalogValidationSchema
     private JsonObject BuildDefinitions()
     {
         var definitions = (JsonObject)_local.DeepClone();
+        if (_legacy)
+            foreach (var name in _consumedMixins)
+                if (!_referenced.Contains(name))
+                    definitions.Remove(name);
         Rewrite(definitions, commonContext: false, hoist: false, schemaMap: true);
         definitions["anyComponent"] ??= UnionOf("components", discriminated: true);
         definitions["anyFunction"] ??= UnionOf("functions", discriminated: false);
@@ -87,7 +104,7 @@ internal sealed class CatalogValidationSchema
         return union;
     }
 
-    private JsonObject Flatten(JsonObject component)
+    private JsonObject Flatten(string name, JsonObject component)
     {
         var properties = new JsonObject();
         var required = new List<string> { "id" };
@@ -99,6 +116,15 @@ internal sealed class CatalogValidationSchema
 
         Merge(component, commonContext: false, properties, required, keywords, isRoot: true);
         keywords["type"] ??= "object";
+        if (_legacy)
+        {
+            var type = (properties["component"] as JsonObject)?["const"]?.DeepClone() ?? JsonValue.Create(name);
+            properties["component"] = new JsonObject { ["const"] = type };
+            keywords["unevaluatedProperties"] ??= keywords["additionalProperties"]?.DeepClone() ?? JsonValue.Create(false);
+            keywords.Remove("additionalProperties");
+            required = ["id", .. required.Where(field => field is not ("id" or "component"))
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal), "component"];
+        }
         keywords["properties"] = properties;
         keywords["required"] = new JsonArray(required.Distinct(StringComparer.Ordinal).Select(name => (JsonNode)name).ToArray());
         return keywords;
@@ -126,7 +152,11 @@ internal sealed class CatalogValidationSchema
             required.AddRange(names.Select(name => name!.GetValue<string>()));
 
         if (!isRoot)
+        {
+            if (_legacy && !commonContext && schema["description"] is JsonValue description)
+                keywords["description"] = description.DeepClone();
             return;
+        }
         foreach (var keyword in schema)
         {
             if (keyword.Key is "allOf" or "properties" or "required")
@@ -150,13 +180,23 @@ internal sealed class CatalogValidationSchema
         var name = DefinitionName(parts.Length == 2 ? parts[1] : "");
         if (name is null)
             return;
-        if (ProtocolSchemas.IsCommonTypes(parts[0]) || (parts[0].Length == 0 && commonContext))
+        var shared = IsCommonTypes(parts[0]) || parts[0].Length == 0 && commonContext;
+        if (!shared && parts[0].Length != 0)
+            return;
+        if ((shared ? _common[name] : _local[name]) is not JsonObject mixin)
+            return;
+        if (!_activeMixins.Add((shared, name)))
+            throw new InvalidOperationException($"Circular catalogue mixin reference '{reference}'.");
+        try
         {
-            if (_common[name] is JsonObject shared)
-                Merge(shared, commonContext: true, properties, required, keywords, isRoot: false);
+            if (_legacy && !shared)
+                _consumedMixins.Add(name);
+            Merge(mixin, shared, properties, required, keywords, isRoot: false);
         }
-        else if (parts[0].Length == 0 && _local[name] is JsonObject local)
-            Merge(local, commonContext: false, properties, required, keywords, isRoot: false);
+        finally
+        {
+            _activeMixins.Remove((shared, name));
+        }
     }
 
     // The common context applies when the node was copied from the shared types, where a bare "#/$defs/" reference
@@ -189,9 +229,9 @@ internal sealed class CatalogValidationSchema
         var parts = reference.Split('#', 2);
         var fragment = parts.Length == 2 ? parts[1] : "";
         var name = DefinitionName(fragment);
-        var shared = ProtocolSchemas.IsCommonTypes(parts[0]) || (parts[0].Length == 0 && commonContext);
+        var shared = IsCommonTypes(parts[0]) || (parts[0].Length == 0 && commonContext);
         var target = reference;
-        if (ProtocolSchemas.IsCommonTypes(parts[0]) || parts[0] == "catalog.json" || (_sourceId is not null && parts[0] == _sourceId))
+        if (IsCommonTypes(parts[0]) || parts[0] == "catalog.json" || (_sourceId is not null && parts[0] == _sourceId))
             target = "#" + fragment;
 
         if (name is not null)
@@ -200,6 +240,20 @@ internal sealed class CatalogValidationSchema
             _common[name]?["description"] is JsonValue description && description.TryGetValue<string>(out var text))
             schema["description"] = text;
         return target;
+    }
+
+    private bool IsCommonTypes(string reference) => ProtocolSchemas.IsCommonTypes(reference) ||
+        _legacy && reference == "https://a2ui.org/specification/v0_9/common_types.json";
+
+    private static void CloseLegacyFunction(JsonObject function)
+    {
+        function["unevaluatedProperties"] = false;
+        function.Remove("additionalProperties");
+        if (function["properties"]?["args"] is JsonObject args)
+        {
+            args["unevaluatedProperties"] = false;
+            args.Remove("additionalProperties");
+        }
     }
 
     private static string? DefinitionName(string fragment) =>

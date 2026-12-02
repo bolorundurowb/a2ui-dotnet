@@ -5,6 +5,7 @@ using A2UI.Core;
 internal static class LegacySurfaceCases
 {
     internal static bool Handles(string path, string id) =>
+        path == "conformance/core/error_responses.yaml" && id == "test_error_response_create_surface_invalid_theme_property" ||
         path == "conformance/core/message_processor_v1_0.yaml" && id == "test_v091_version_string_compatibility" ||
         path == "conformance/core/message_processor_v0_9.yaml" && id is
             "test_create_surface_basic" or "test_create_surface_send_data_model_enabled" or
@@ -24,7 +25,7 @@ internal static class LegacySurfaceCases
             "test_update_components_target_named_surface_only" or "test_v091_version_string_compatibility" or
             "test_v09_update_components_keeps_metadata_and_catalog_id_properties" or
             "test_v09_rejects_at_prefixed_component_envelope_keys" or "test_v09_metadata_is_an_ordinary_property" or
-            "test_v09_metadata_with_extensions_stays_a_property" ||
+            "test_v09_metadata_with_extensions_stays_a_property" or "test_v09_update_components_keeps_bound_metadata_property" ||
         path == "conformance/core/validator_v0_9.yaml" && id is
             "test_v09_topology_circular_reference_error" or "test_v09_topology_dangling_child_reference_error" or
             "test_v09_topology_self_reference_error" or "test_v09_topology_orphaned_component_error" or
@@ -100,7 +101,7 @@ internal static class LegacySurfaceCases
     {
         A2uiDiagnostic? diagnostic = null;
         JsonElement? rendererError = null;
-        var messages = step.GetProperty("messages");
+        var messages = step.TryGetProperty("messages", out var declaredMessages) ? declaredMessages : step.GetProperty("payload");
         if (messages.ValueKind == JsonValueKind.Object)
             messages = messages.GetProperty("messages");
         foreach (var message in messages.EnumerateArray())
@@ -132,6 +133,8 @@ internal static class LegacySurfaceCases
             CoreCases.Require(diagnostic is not null && expectedError.GetProperty("category").ValueEquals(diagnostic.Code) &&
                 (!expectedError.TryGetProperty("message", out var message) ||
                  diagnostic.Message.Contains(message.GetString()!, StringComparison.Ordinal)), $"Unexpected state diagnostic: {diagnostic}");
+            if (expectedError.TryGetProperty("path", out var expectedPath))
+                CoreCases.Require(expectedPath.ValueEquals(diagnostic!.Path), $"Unexpected diagnostic path: {diagnostic.Path}");
             if (expectedError.TryGetProperty("rendererError", out var expectedRenderer))
                 CoreCases.Require(rendererError.HasValue && Matches(rendererError.Value, expectedRenderer, allowMessageFragment: true),
                     $"Unexpected renderer error: {rendererError}");
@@ -165,22 +168,31 @@ internal static class LegacySurfaceCases
                 CoreCases.Require(CoreCases.Equal(snapshot!.DataModel, data), "The data model differs.");
             if (definition.TryGetProperty("components", out var components))
             {
+                var resolveBindings = test.GetProperty("name").ValueEquals("test_v09_update_components_keeps_bound_metadata_property");
                 if (components.ValueKind == JsonValueKind.Array)
                 {
                     CoreCases.Require(snapshot!.Components.Count == components.GetArrayLength(), "The component count differs.");
                     foreach (var component in components.EnumerateArray())
-                        CheckComponent(component.GetProperty("id").GetString()!, component, snapshot);
+                        CheckComponent(component.GetProperty("id").GetString()!, component, snapshot, resolveBindings);
                 }
                 else
                     foreach (var component in components.EnumerateObject())
-                        CheckComponent(component.Name, component.Value, snapshot!);
+                        CheckComponent(component.Name, component.Value, snapshot!, resolveBindings);
             }
         }
     }
 
-    private static void CheckComponent(string id, JsonElement expected, SurfaceSnapshot snapshot) =>
-        CoreCases.Require(snapshot.Components.TryGetValue(id, out var actual) &&
-            Matches(actual, expected), $"The stored component '{id}' differs.");
+    private static void CheckComponent(string id, JsonElement expected, SurfaceSnapshot snapshot, bool resolveBindings)
+    {
+        CoreCases.Require(snapshot.Components.TryGetValue(id, out var actual), $"Component '{id}' is missing.");
+        if (resolveBindings)
+        {
+            var diagnostic = LegacyExpressions.ResolveBindings(snapshot, "/", actual, out var resolved);
+            CoreCases.Require(diagnostic is null, $"Component '{id}' binding failed: {diagnostic}");
+            actual = resolved;
+        }
+        CoreCases.Require(Matches(actual, expected), $"Component '{id}' differs.");
+    }
 
     private static bool Matches(JsonElement actual, JsonElement expected, bool allowMessageFragment = false) =>
         expected.ValueKind == JsonValueKind.Object

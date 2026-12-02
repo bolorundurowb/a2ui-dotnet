@@ -60,6 +60,11 @@ public sealed partial class LegacyCatalog
         return null;
     }
 
+    /// <summary>Exports the flattened legacy catalogue schema with its referenced common types.</summary>
+    /// <returns>The owned validation schema.</returns>
+    /// <exception cref="InvalidOperationException">A catalogue mixin contains a circular reference.</exception>
+    public JsonElement CreateValidationSchema() => CatalogValidationSchema.Create(Definition, legacy: true);
+
     /// <summary>Derives a catalogue containing the selected components and retaining the source version.</summary>
     /// <param name="catalogId">The new catalogue ID.</param>
     /// <param name="components">The source component names to retain.</param>

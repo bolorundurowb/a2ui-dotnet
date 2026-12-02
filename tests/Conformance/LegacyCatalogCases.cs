@@ -14,7 +14,8 @@ internal static class LegacyCatalogCases
         "test_v09_catalog_from_json_user_activation_agent_only_loads" or "test_v09_catalog_from_json_allows_hyphen_identifiers" or
         "test_v09_published_minimal_catalog_is_self_contained" or "test_v091_published_basic_catalog_is_self_contained" or
         "test_v09_published_vegachart_catalog_is_self_contained" or "test_v09_basic_catalog_to_json" or
-        "test_v09_catalog_derive_keeps_protocol_version";
+        "test_v09_catalog_derive_keeps_protocol_version" or
+        "test_v09_custom_validation_schema_flattening";
 
     internal static void Run(JsonElement test, string assets)
     {
@@ -36,6 +37,15 @@ internal static class LegacyCatalogCases
             using var source = JsonDocument.Parse(bytes);
             using var result = JsonDocument.Parse(catalog!.ToJson());
             CoreCases.Require(CoreCases.Equal(source.RootElement, result.RootElement), "Round trip changed the legacy catalogue.");
+            return;
+        }
+
+        if (action.ValueEquals("validation_schema"))
+        {
+            var actual = catalog!.CreateValidationSchema();
+            using var expectedFile = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(assets, test.GetProperty("expectFile").GetString()!)));
+            if (!CoreCases.Equal(actual, expectedFile.RootElement))
+                throw new InvalidDataException("Flattened legacy schema differs from the pinned fixture.");
             return;
         }
 

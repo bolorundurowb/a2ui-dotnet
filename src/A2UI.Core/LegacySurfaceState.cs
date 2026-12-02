@@ -37,10 +37,10 @@ public sealed class LegacySurfaceState
 
     internal LegacySurfaceState ForkForStreaming()
     {
-        var fork = new LegacySurfaceState(_catalogues, validateCatalogue: true, validateGraph: false)
+        var fork = new LegacySurfaceState(_catalogues, validateCatalogue: _validateCatalogue, validateGraph: false)
         {
             _retainedBytes = _retainedBytes,
-            _streaming = true
+            _streaming = _validateCatalogue
         };
         foreach (var surface in _surfaces)
             fork._surfaces.Add(surface.Key, surface.Value);
@@ -56,7 +56,7 @@ public sealed class LegacySurfaceState
     }
 
     internal A2uiDiagnostic? ValidateCompleteGraph(string id) =>
-        _surfaces.TryGetValue(id, out var surface) && surface.Snapshot.Components.Count != 0
+        _validateCatalogue && _surfaces.TryGetValue(id, out var surface) && surface.Snapshot.Components.Count != 0
             ? ComponentGraph.ValidateLegacy(surface.Snapshot, _catalogues[surface.Snapshot.CatalogId!])
             : null;
 

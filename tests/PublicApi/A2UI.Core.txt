@@ -238,6 +238,7 @@ M A2UI.Core.HostFunctionCall.set_Name [Public, HideBySig, SpecialName] -> System
 M A2UI.Core.HostFunctionCall.set_SurfaceId [Public, HideBySig, SpecialName] -> System.Void (System.String value [None])
 M A2UI.Core.HostFunctionCall.set_UserInitiated [Public, HideBySig, SpecialName] -> System.Void (System.Boolean value [None])
 M A2UI.Core.LegacyCatalog.CreateStandaloneSchema [Public, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.Text.Json.JsonElement& schema [Out])
+M A2UI.Core.LegacyCatalog.CreateValidationSchema [Public, HideBySig] -> System.Text.Json.JsonElement ()
 M A2UI.Core.LegacyCatalog.ToJson [Public, HideBySig] -> System.String ()
 M A2UI.Core.LegacyCatalog.TryDerive [Public, HideBySig] -> System.Boolean (System.String catalogId [None], System.Collections.Generic.IEnumerable`1[T][System.String] components [None], A2UI.Core.LegacyCatalog?& catalog [Out], A2UI.Core.A2uiDiagnostic?& diagnostic [Out])
 M A2UI.Core.LegacyCatalog.TryLoad [Public, Static, HideBySig] -> System.Boolean (System.ReadOnlyMemory`1[T][System.Byte] utf8 [None], A2UI.Core.LegacyCatalog?& catalog [Out], A2UI.Core.A2uiDiagnostic?& diagnostic [Out])
@@ -246,6 +247,8 @@ M A2UI.Core.LegacyCatalog.ValidateComponent [Public, HideBySig] -> A2UI.Core.A2u
 M A2UI.Core.LegacyCatalog.get_BasicV09 [Public, Static, HideBySig, SpecialName] -> A2UI.Core.LegacyCatalog ()
 M A2UI.Core.LegacyCatalog.get_Definition [Public, HideBySig, SpecialName] -> System.Text.Json.JsonElement ()
 M A2UI.Core.LegacyCatalog.get_ProtocolVersion [Public, HideBySig, SpecialName] -> System.String ()
+M A2UI.Core.LegacyExpressions.EvaluateBasicFunction [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (A2UI.Core.LegacyCatalog catalog [None], A2UI.Core.SurfaceSnapshot surface [None], System.String scope [None], System.Text.Json.JsonElement call [None], System.Text.Json.JsonElement& result [Out])
+M A2UI.Core.LegacyExpressions.ResolveBindings [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (A2UI.Core.SurfaceSnapshot surface [None], System.String scope [None], System.Text.Json.JsonElement value [None], System.Text.Json.JsonElement& resolved [Out])
 M A2UI.Core.LegacySurfaceState.Apply [Public, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.ReadOnlyMemory`1[T][System.Byte] utf8 [None], System.Nullable`1[System.Text.Json.JsonElement]& rendererError [Out])
 M A2UI.Core.LegacySurfaceState.GetRendererDataModel [Public, HideBySig] -> System.Nullable`1[System.Text.Json.JsonElement] (System.String version [None])
 M A2UI.Core.LegacySurfaceState.TryGetSurface [Public, HideBySig] -> System.Boolean (System.String id [None], A2UI.Core.SurfaceSnapshot?& snapshot [Out], System.Text.Json.JsonElement& theme [Out])
@@ -523,6 +526,7 @@ T A2UI.Core.GraphValidationOptions [Public, Sealed, BeforeFieldInit] : System.Ob
 T A2UI.Core.HostFunction [Public, Sealed] : System.MulticastDelegate [System.ICloneable, System.Runtime.Serialization.ISerializable]
 T A2UI.Core.HostFunctionCall [Public, Sealed, BeforeFieldInit] : System.Object [System.IEquatable`1[A2UI.Core.HostFunctionCall]]
 T A2UI.Core.LegacyCatalog [Public, Sealed, BeforeFieldInit] : System.Object []
+T A2UI.Core.LegacyExpressions [Public, Abstract, Sealed, BeforeFieldInit] : System.Object []
 T A2UI.Core.LegacySurfaceState [Public, Sealed, BeforeFieldInit] : System.Object []
 T A2UI.Core.LegacyWire [Public, Abstract, Sealed, BeforeFieldInit] : System.Object []
 T A2UI.Core.NodeResolver [Public, Sealed, BeforeFieldInit] : System.Object [System.IDisposable]

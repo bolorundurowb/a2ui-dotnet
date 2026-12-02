@@ -19,6 +19,50 @@ internal static class FunctionCases
     internal static bool IsStandaloneEvaluation(JsonElement test) =>
         test.GetProperty("action").ValueEquals("evaluate_function") && !test.TryGetProperty("surface", out _);
 
+    internal static bool HandlesLegacyExpression(string path, string id) => (path, id) is
+        ("conformance/core/functions.yaml", "test_evaluate_function_v09_ignores_call_catalog_id") or
+        ("conformance/core/agent_function_routing.yaml", "test_agent_routing_pre_v1_surface_is_not_routed");
+
+    internal static void RunLegacyExpression(JsonElement test, string assets)
+    {
+        var id = test.GetProperty("surface").GetProperty("catalogId").GetString()!;
+        using var data = JsonDocument.Parse("{}");
+        var snapshot = new SurfaceSnapshot("s", id, false, data.RootElement, new Dictionary<string, JsonElement>());
+        if (test.GetProperty("action").ValueEquals("evaluate_function"))
+        {
+            var path = test.GetProperty("catalogPaths")[0].GetString()!;
+            Require(LegacyCatalog.TryLoad(File.ReadAllBytes(Path.Combine(assets, path)), out var catalogue, out var load),
+                $"Legacy catalogue failed to load: {load}");
+            var call = new JsonObject
+            {
+                ["call"] = test.GetProperty("function").GetString(),
+                ["catalogId"] = test.GetProperty("catalogId").GetString(),
+                ["args"] = JsonNode.Parse(test.GetProperty("args").GetRawText())
+            };
+            var diagnostic = LegacyExpressions.EvaluateBasicFunction(catalogue!, snapshot, "/", Parse(call.ToJsonString()), out var actual);
+            Require(diagnostic is null && Matches(test.GetProperty("expect"), actual), $"Unexpected legacy function result: {diagnostic}");
+            return;
+        }
+
+        var declarations = new JsonObject { ["catalogId"] = id, ["functions"] = new JsonObject() };
+        foreach (var name in test.GetProperty("catalogs")[0].GetProperty("localFunctions").EnumerateArray())
+            declarations["functions"]![name.GetString()!] = JsonNode.Parse(
+                LegacyCatalog.BasicV09.Definition.GetProperty("functions").GetProperty(name.GetString()!).GetRawText());
+        Require(LegacyCatalog.TryLoad(Encoding.UTF8.GetBytes(declarations.ToJsonString()), out var local, out var error),
+            $"Legacy catalogue failed to load: {error}");
+        foreach (var step in test.GetProperty("steps").EnumerateArray())
+        {
+            var diagnostic = LegacyExpressions.EvaluateBasicFunction(local!, snapshot, "/", step.GetProperty("evaluate"), out var result);
+            Require(step.GetProperty("expectValues")[0].ValueKind == JsonValueKind.Null && result.ValueKind == JsonValueKind.Undefined &&
+                diagnostic is not null, $"Expected the legacy call to fail locally: {diagnostic}");
+            var renderer = RendererError.FromDiagnostic(diagnostic!, snapshot.Id);
+            var expected = step.GetProperty("expectErrors")[0];
+            Require(expected.GetProperty("code").ValueEquals(renderer.Code) &&
+                renderer.Message.Contains(expected.GetProperty("message").GetString()!, StringComparison.Ordinal),
+                $"Unexpected legacy function diagnostic: {renderer}");
+        }
+    }
+
     internal static bool IsLegacy(JsonElement test) =>
         test.TryGetProperty("catalog", out var catalog) && catalog.TryGetProperty("protocolVersion", out var version) &&
         version.ValueKind == JsonValueKind.String && version.GetString() != "1.0";
