@@ -12,7 +12,7 @@ export const DOCS: DocEntry[] = [
   {
     href: '/docs/',
     title: 'Overview',
-    description: 'Choose a package, install from a local feed and understand what the host owns.',
+    description: 'Choose a package, install from NuGet and understand what the host owns.',
     source: 'docs/usage/README.md',
     group: 'Getting started',
   },
@@ -78,6 +78,13 @@ export const DOCS: DocEntry[] = [
     description: 'Ordered server-sent events with an HTTP action return channel, running headlessly.',
     source: 'samples/AspNetCoreSse/README.md',
     group: 'Samples',
+  },
+  {
+    href: '/docs/contributing/',
+    title: 'Contributing',
+    description: 'Build the SDKs, run verification and preview documentation changes.',
+    source: 'CONTRIBUTING.md',
+    group: 'Reference',
   },
   {
     href: '/compatibility/',

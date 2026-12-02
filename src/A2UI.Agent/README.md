@@ -13,3 +13,4 @@ The package targets `net8.0` and brings in `A2UI.Core`. Your application supplie
 - [Agent quickstart](https://github.com/bolorundurowb/a2ui-dotnet/blob/master/docs/usage/agent.md)
 - [ASP.NET Core SSE sample](https://github.com/bolorundurowb/a2ui-dotnet/tree/master/samples/AspNetCoreSse)
 - [Compatibility and deployment](https://github.com/bolorundurowb/a2ui-dotnet/blob/master/docs/compatibility.md)
+- [API reference](https://bolorundurowb.github.io/a2ui-dotnet/api/)

@@ -38,11 +38,11 @@ Each case counts once in the run mode that applies to it.
 
 | Suite and run | Passed | Failed | Pending | Excluded | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Core correctness | 615 | 0 | 127 | 120 | 862 |
-| Agent correctness | 831 | 0 | 142 | 92 | 1,065 |
+| Core correctness | 741 | 0 | 0 | 121 | 862 |
+| Agent correctness | 962 | 0 | 4 | 99 | 1,065 |
 | Core scaling | 2 | 0 | 0 | 1 | 3 |
-| Agent scaling | 7 | 0 | 1 | 0 | 8 |
-| **Total** | **1,455** | **0** | **270** | **213** | **1,938** |
+| Agent scaling | 8 | 0 | 0 | 0 | 8 |
+| **Total** | **1,713** | **0** | **4** | **221** | **1,938** |
 
 The 1.0 badge includes 1,466 cases, including the shared data model and
 path-resolution cases. Of those, 1,402 pass and 64 are excluded. The message processor harness adapts
@@ -216,6 +216,10 @@ On .NET 8.0.34 for Windows x64 at upstream revision `d63fd4306da7c3ffb0c8d2b5d5e
 | Renderer framework adapters | Ship separately from the SDKs. Select and verify the first adapter, with Blazor as a candidate. [#36](https://github.com/bolorundurowb/a2ui-dotnet/issues/36) |
 | Additional transports | Ship independently of the SDKs. Select and verify the first binding beyond the ASP.NET Core SSE sample, with A2A and AG-UI as candidates. [#37](https://github.com/bolorundurowb/a2ui-dotnet/issues/37) |
 
+## A2UI 0.9.1 compatibility
+
+For a headless legacy renderer, load the peer catalogue with `LegacyCatalog.TryLoad` and apply ordered UTF-8 messages with `LegacySurfaceState.Apply`. Use `LegacyWire.ReadAgentMessage` for envelope validation. These APIs accept `v0.9` and `v0.9.1`.
+
 ### A2UI 0.9.1 Agent compatibility
 
 `DirectJson.CompileV091` validates and returns ordered Basic Catalogue envelopes for hosts to send to a legacy renderer. It preserves either schema-accepted wire spelling, `v0.9` or `v0.9.1`. `DirectJson.ParseV091RendererMessage` validates returning action and error envelopes for the host to handle.
@@ -236,7 +240,7 @@ Four pending cases under `agent/legacy/inference_format.yaml` use 1.0. The Direc
 
 ## .NET package compatibility
 
-Both SDK packages target `net8.0` and have no third-party library dependencies. `A2UI.Agent` depends on `A2UI.Core`, and the shared package version is independent of the wire version. Public NuGet returned HTTP 404 for the candidate IDs `A2UI.Core` and `A2UI.Agent` on 22 November 2026. Confirm ownership and availability before publication.
+Both SDK packages target `net8.0` and have no third-party library dependencies. `A2UI.Agent` depends on `A2UI.Core`, and the shared package version is independent of the wire version. See the [installation guide](usage/README.md#use-the-local-packages) for NuGet and source-based installation.
 
 Release build and local package smoke verification ran on Windows x64 with SDK 11.0.100. The checks run the Core wire, catalog and session APIs from both packages in clean consumers with roll-forward disabled. The deployment matrix passed eight publish-and-run checks covering each package, both deployment modes, and .NET 8 and .NET 10 on Windows x64. The Agent deployment smoke includes Express prompts, skills, batch parsing and streaming. The deployment workflow runs the same matrix. [Clean deployment commands](../CONTRIBUTING.md#build-and-verify)
 

@@ -2,7 +2,6 @@ import { ArrowRight } from 'lucide-react'
 import Link from 'next/link'
 import { CodeBlock } from '@/components/docs/code-block'
 import { SurfaceDemo } from '@/components/site/surface-demo'
-import { readFileSync } from 'node:fs'
 import { REPO_URL } from '@/lib/site'
 
 const PACKAGES = [
@@ -20,12 +19,8 @@ const PACKAGES = [
   },
 ]
 
-const sdkProperties = readFileSync('../src/Directory.Build.props', 'utf8')
-const version = sdkProperties.match(/<PackageVersion>([^<]+)<\/PackageVersion>/)?.[1]
-if (!version) throw new Error('PackageVersion is missing from src/Directory.Build.props')
-
 const INSTALL = `dotnet new console --framework net8.0
-dotnet add package A2UI.Core --version ${version} --source $feed`
+dotnet add package A2UI.Core`
 
 export default function HomePage() {
   return (
@@ -33,7 +28,7 @@ export default function HomePage() {
       <section className="mx-auto grid max-w-[90rem] items-center gap-12 px-4 py-14 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)] lg:py-24">
         <div>
           <p className="inline-flex rounded-full border bg-card px-3 py-1 text-sm text-muted-foreground">
-            A2UI 1.0 &middot; .NET 8 and later
+            A2UI 1.0 &middot; Targets .NET 8
           </p>
           <h1 className="mt-6 max-w-2xl text-5xl font-semibold tracking-tight text-balance sm:text-6xl sm:leading-[1.05]">
             Agent-driven interfaces, built for .NET.
@@ -83,19 +78,18 @@ export default function HomePage() {
 
       <section className="mx-auto grid max-w-[90rem] gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2">
         <div>
-          <h2 className="text-3xl font-semibold tracking-tight text-balance">Install the preview SDKs</h2>
+          <h2 className="text-3xl font-semibold tracking-tight text-balance">Install from NuGet</h2>
           <p className="mt-4 max-w-lg leading-relaxed text-pretty text-muted-foreground">
             Add <code className="font-mono text-foreground">A2UI.Core</code> or{' '}
-            <code className="font-mono text-foreground">A2UI.Agent</code> to a console project using the local package feed. The host owns the
-            model provider, credentials, transport and every external effect.
+            <code className="font-mono text-foreground">A2UI.Agent</code> to a console project. The Agent package includes Core as a dependency.
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm font-semibold text-primary">
-            <Link href="/docs/#use-the-local-packages" className="inline-flex items-center gap-1.5">
+            <Link href="/docs/#install-from-nuget" className="inline-flex items-center gap-1.5">
               Installation details <ArrowRight className="size-4" aria-hidden />
             </Link>
           </div>
         </div>
-        <CodeBlock code={INSTALL} lang="powershell" />
+        <CodeBlock code={INSTALL} lang="sh" />
       </section>
     </main>
   )
