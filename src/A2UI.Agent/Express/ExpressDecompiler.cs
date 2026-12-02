@@ -19,8 +19,11 @@ internal sealed class ExpressDecompiler
     private readonly List<CatalogHelper> _helperList = [];
     private readonly Dictionary<string, CatalogHelper> _helpers = new(StringComparer.Ordinal);
 
-    internal ExpressDecompiler(IEnumerable<(string Id, JsonElement Definition)> catalogs)
+    private readonly bool _legacy;
+
+    internal ExpressDecompiler(IEnumerable<(string Id, JsonElement Definition)> catalogs, bool legacy = false)
     {
+        _legacy = legacy;
         foreach (var (id, definition) in catalogs)
         {
             var helper = new CatalogHelper(id, definition);
@@ -476,7 +479,7 @@ internal sealed class ExpressDecompiler
         var maps = components.Select(component => component as PlainMap ?? throw Invalid("A component must be an object.")).ToList();
         var ids = maps.Select(map => map.Get("id") as string ?? throw Invalid("A component is missing its id.")).ToList();
         var invalid = ids.FirstOrDefault(id => !UnicodeIdentifiers.IsIdentifier(id));
-        if (invalid is not null)
+        if (!_legacy && invalid is not null)
             throw Invalid($"Component id '{invalid}' must be a valid UAX #31 identifier");
         var variableNames = AssignVariableNames(ids);
 
@@ -511,7 +514,8 @@ internal sealed class ExpressDecompiler
                 if (component.ContainsKey(propertyName))
                 {
                     var schema = helper.GetPropertySchema(componentName, propertyName);
-                    arguments.Add(DecompileValue(component.Get(propertyName), variableNames, IsComponentReferenceProperty(schema), surfaceCatalogId));
+                    arguments.Add(DecompileValue(component.Get(propertyName), variableNames, IsComponentReferenceProperty(schema) || _legacy && schema is PlainMap referenceSchema &&
+                        referenceSchema.Get("title") is "ComponentId", surfaceCatalogId));
                 }
                 else if (properties.Skip(index + 1).Any(later => (later != "checks" || customEnvelope.Contains("checks")) && component.ContainsKey(later)))
                 {
@@ -692,7 +696,7 @@ internal sealed class ExpressDecompiler
             return $"_template({DecompilePath(templatePath)}, {DecompileReference(map.Get("componentId"), variableNames)})";
 
         // A data binding is an object whose only key is the binding key, so an @path beside other keys is data.
-        if (map.Get("@path") is string boundPath && map.Count == 1)
+        if (map.Get(_legacy ? "path" : "@path") is string boundPath && map.Count == 1)
             return DecompilePath(boundPath);
 
         if (map.Get("event") is PlainMap eventBody)
@@ -715,7 +719,7 @@ internal sealed class ExpressDecompiler
             return DecompileCall(functionCall, variableNames, surfaceCatalogId);
 
         // From v1.0 only @call names a function call, so an object with a plain call key is data.
-        if (map.Get("@call") is string)
+        if (map.Get(_legacy ? "call" : "@call") is string)
             return DecompileCall(map, variableNames, surfaceCatalogId);
 
         var items = new List<string>();

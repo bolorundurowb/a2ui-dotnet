@@ -18,7 +18,7 @@ public sealed record ExpressResponsePart(string? Text, IReadOnlyList<WireMessage
 /// Reads and writes the A2UI Express format: a compact notation for components, data and actions that a model
 /// writes between <c>&lt;a2ui&gt;</c> tags and that is compiled into A2UI 1.0 messages.
 /// </summary>
-public static class Express
+public static partial class Express
 {
     private const string OpenTag = "<a2ui>";
     private const string CloseTag = "</a2ui>";

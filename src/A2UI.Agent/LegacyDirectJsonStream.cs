@@ -41,6 +41,20 @@ public sealed class LegacyDirectJsonStream
         init => _stream.ReportLegacyMessageErrors = value;
     }
 
+    /// <summary>Repairs mismatched closing delimiters in complete legacy payloads and accepts a new block after an abandoned one.</summary>
+    public bool RepairMalformedBlocks
+    {
+        get => _stream.RepairLegacyBlocks;
+        init => _stream.RepairLegacyBlocks = value;
+    }
+
+    /// <summary>Suppresses deletions that target a surface absent from the legacy state.</summary>
+    public bool IgnoreUnknownSurfaceDeletes
+    {
+        get => _stream.IgnoreLegacyUnknownDeletes;
+        init => _stream.IgnoreLegacyUnknownDeletes = value;
+    }
+
     /// <summary>Whether the parser is currently reading a payload block.</summary>
     public bool InBlock => _stream.InBlock;
 
@@ -74,6 +88,8 @@ public sealed partial class DirectJsonStream
 {
     internal bool PreserveLegacyText { get; set; }
     internal bool ReportLegacyMessageErrors { get; set; }
+    internal bool RepairLegacyBlocks { get; set; }
+    internal bool IgnoreLegacyUnknownDeletes { get; set; }
 
     internal DirectJsonStream(LegacySurfaceState state, IEnumerable<string>? progressiveKeys, bool wrapped,
         bool recover, int maxCharacters)
@@ -108,6 +124,11 @@ public sealed partial class DirectJsonStream
         var candidates = new List<WireMessage>();
         var complete = 0;
         var diagnostic = closed ? DecodeLegacy(raw, candidates) : Preview(raw, candidates, out _, out complete);
+        if (closed && RepairLegacyBlocks && diagnostic?.Code == "ParseError")
+        {
+            candidates.Clear();
+            diagnostic = DecodeLegacy(RepairLegacyDelimiters(raw), candidates);
+        }
         if (diagnostic is not null && (closed || ReportLegacyMessageErrors))
             return reject(ReportLegacyMessageErrors && diagnostic.Code == "ValidationError"
                 ? diagnostic with { Message = "Validation failed: " + diagnostic.Message }
@@ -121,6 +142,13 @@ public sealed partial class DirectJsonStream
             var message = candidates[i];
             if (i < _emitted.Count && message.Envelope.GetRawText() == _emitted[i])
                 continue;
+            var surfaceId = message.Payload.GetProperty("surfaceId").GetString()!;
+            if (IgnoreLegacyUnknownDeletes && message.Kind == "deleteSurface" &&
+                !(candidate ?? _legacy!).TryGetSurface(surfaceId, out _, out _))
+            {
+                TrackLegacyMessage(i, message);
+                continue;
+            }
             candidate ??= _legacy!.ForkForStreaming();
             if (candidate.ApplyDecoded(message.Envelope, out _) is { } issue)
             {
@@ -128,12 +156,9 @@ public sealed partial class DirectJsonStream
                     return reject(issue with { Code = "ValidationError" });
                 break;
             }
-            touched.Add(message.Payload.GetProperty("surfaceId").GetString()!);
+            touched.Add(surfaceId);
             accepted.Add(message);
-            if (i < _emitted.Count)
-                _emitted[i] = message.Envelope.GetRawText();
-            else
-                _emitted.Add(message.Envelope.GetRawText());
+            TrackLegacyMessage(i, message);
         }
         if (closed)
         {
@@ -149,6 +174,68 @@ public sealed partial class DirectJsonStream
             output.Add(new(Messages: accepted.AsReadOnly()));
         }
         return null;
+    }
+
+    private void TrackLegacyMessage(int index, WireMessage message)
+    {
+        var raw = message.Envelope.GetRawText();
+        if (index < _emitted.Count)
+            _emitted[index] = raw;
+        else
+            _emitted.Add(raw);
+    }
+
+    private static string RepairLegacyDelimiters(string raw)
+    {
+        var output = new StringBuilder(raw.Length);
+        var closers = new Stack<char>();
+        var quoted = false;
+        var escaped = false;
+        for (var index = 0; index < raw.Length; index++)
+        {
+            var value = raw[index];
+            if (quoted)
+            {
+                output.Append(value);
+                if (escaped)
+                    escaped = false;
+                else if (value == '\\')
+                    escaped = true;
+                else if (value == '"')
+                    quoted = false;
+                continue;
+            }
+            switch (value)
+            {
+                case '"':
+                    quoted = true;
+                    break;
+                case '[':
+                    closers.Push(']');
+                    break;
+                case '{':
+                    closers.Push('}');
+                    break;
+                case ']':
+                case '}':
+                    if (!closers.TryPeek(out var expected))
+                        continue;
+                    var following = raw.AsSpan(index + 1).TrimStart();
+                    if (expected != value && !following.IsEmpty && following[0] == expected)
+                        continue;
+                    if (!closers.Contains(value))
+                        continue;
+                    while (closers.Peek() != value)
+                        output.Append(closers.Pop());
+                    closers.Pop();
+                    break;
+            }
+            output.Append(value);
+        }
+        if (!quoted)
+            foreach (var closing in closers)
+                output.Append(closing);
+        return output.ToString();
     }
 
     private static string HealLegacyString(string prefix, string partial)

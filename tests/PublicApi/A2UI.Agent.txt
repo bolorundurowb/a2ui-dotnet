@@ -313,7 +313,9 @@ M A2UI.Agent.Experimental.Atom.Decompile [Public, Static, HideBySig] -> System.S
 M A2UI.Agent.Experimental.Elemental.Compile [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.String source [None], A2UI.Core.CatalogRegistry catalogs [None], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]& messages [Out])
 M A2UI.Agent.Experimental.Elemental.Decompile [Public, Static, HideBySig] -> System.String (System.Collections.Generic.IEnumerable`1[T][A2UI.Core.WireMessage] messages [None], A2UI.Core.CatalogRegistry catalogs [None])
 M A2UI.Agent.Express.Compile [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.String raw [None], A2UI.Core.CatalogRegistry catalogs [None], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]& messages [Out], System.String surfaceId [Optional, HasDefault] = "default_surface")
+M A2UI.Agent.Express.CompileV091 [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.String raw [None], A2UI.Core.LegacyCatalog catalog [None], System.Collections.Generic.IReadOnlyList`1[T][System.Text.Json.JsonElement]& messages [Out], System.String surfaceId [Optional, HasDefault] = "default_surface", System.String version [Optional, HasDefault] = "v0.9")
 M A2UI.Agent.Express.Decompile [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.Collections.Generic.IEnumerable`1[T][A2UI.Core.WireMessage] messages [None], A2UI.Core.CatalogRegistry catalogs [None], System.String& text [Out])
+M A2UI.Agent.Express.DecompileV091 [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.Collections.Generic.IEnumerable`1[T][System.Text.Json.JsonElement] messages [None], A2UI.Core.LegacyCatalog catalog [None], System.String& text [Out])
 M A2UI.Agent.Express.HasFormatContent [Public, Static, HideBySig] -> System.Boolean (System.String content [None], System.Boolean complete [Optional, HasDefault] = False)
 M A2UI.Agent.Express.ParseResponse [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.String response [None], A2UI.Agent.RendererState state [None], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Agent.ExpressResponsePart]& parts [Out], A2UI.Agent.RendererTurn?& turn [Out], System.Boolean wrapped [Optional, HasDefault] = True, System.String surfaceId [Optional, HasDefault] = "default_surface", System.Threading.CancellationToken cancellationToken [Optional, HasDefault] = )
 M A2UI.Agent.Express.Unwrap [Public, Static, HideBySig] -> System.Collections.Generic.IReadOnlyList`1[T][A2UI.Agent.ExpressPart] (System.String response [None])
@@ -368,11 +370,16 @@ M A2UI.Agent.InferenceResponsePart.op_Inequality [Public, Static, HideBySig, Spe
 M A2UI.Agent.InferenceResponsePart.set_Messages [Public, HideBySig, SpecialName] -> System.Void (System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]? value [None])
 M A2UI.Agent.InferenceResponsePart.set_Text [Public, HideBySig, SpecialName] -> System.Void (System.String? value [None])
 M A2UI.Agent.LegacyDirectJsonStream.Read [Public, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.String chunk [None], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Agent.LegacyStreamPart]& parts [Out], System.Boolean final [Optional, HasDefault] = False, System.Threading.CancellationToken cancellationToken [Optional, HasDefault] = )
+M A2UI.Agent.LegacyDirectJsonStream.get_IgnoreUnknownSurfaceDeletes [Public, HideBySig, SpecialName] -> System.Boolean ()
 M A2UI.Agent.LegacyDirectJsonStream.get_InBlock [Public, HideBySig, SpecialName] -> System.Boolean ()
 M A2UI.Agent.LegacyDirectJsonStream.get_PreserveTextWhitespace [Public, HideBySig, SpecialName] -> System.Boolean ()
+M A2UI.Agent.LegacyDirectJsonStream.get_RepairMalformedBlocks [Public, HideBySig, SpecialName] -> System.Boolean ()
 M A2UI.Agent.LegacyDirectJsonStream.get_ReportCompleteMessageErrors [Public, HideBySig, SpecialName] -> System.Boolean ()
+M A2UI.Agent.LegacyDirectJsonStream.set_IgnoreUnknownSurfaceDeletes [Public, HideBySig, SpecialName] -> System.Void (System.Boolean value [None])
 M A2UI.Agent.LegacyDirectJsonStream.set_PreserveTextWhitespace [Public, HideBySig, SpecialName] -> System.Void (System.Boolean value [None])
+M A2UI.Agent.LegacyDirectJsonStream.set_RepairMalformedBlocks [Public, HideBySig, SpecialName] -> System.Void (System.Boolean value [None])
 M A2UI.Agent.LegacyDirectJsonStream.set_ReportCompleteMessageErrors [Public, HideBySig, SpecialName] -> System.Void (System.Boolean value [None])
+M A2UI.Agent.LegacyInferencePrompt.Create [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (A2UI.Agent.InferenceFormatKind format [None], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.LegacyCatalog] catalogs [None], A2UI.Agent.IAgentPrompt?& prompt [Out])
 M A2UI.Agent.LegacyStreamPart.<Clone>$ [Public, HideBySig] -> A2UI.Agent.LegacyStreamPart ()
 M A2UI.Agent.LegacyStreamPart.Deconstruct [Public, HideBySig] -> System.Void (System.String?& Text [Out], System.Collections.Generic.IReadOnlyList`1[T][System.Text.Json.JsonElement]?& Messages [Out], A2UI.Core.A2uiDiagnostic?& Error [Out])
 M A2UI.Agent.LegacyStreamPart.Equals [Public, Final, Virtual, HideBySig, VtableLayoutMask] -> System.Boolean (A2UI.Agent.LegacyStreamPart? other [None])
@@ -403,7 +410,11 @@ M A2UI.Agent.MacroDefinition.set_ProtocolVersion [Public, HideBySig, SpecialName
 M A2UI.Agent.MacroExpander.AugmentCatalog [Public, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.String baseCatalogId [None], System.String catalogId [None], System.Collections.Generic.IEnumerable`1[T][System.String]? passthroughComponents [None], System.String& definition [Out])
 M A2UI.Agent.MacroExpander.Create [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.Collections.Generic.IEnumerable`1[T][A2UI.Agent.MacroDefinition] macros [None], A2UI.Core.CatalogRegistry catalogs [None], A2UI.Agent.MacroExpander?& expander [Out], A2UI.Agent.MacroExpanderOptions? options [Optional, HasDefault] = )
 M A2UI.Agent.MacroExpander.CreateCatalog [Public, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.String? catalogId [None], System.String& definition [Out])
+M A2UI.Agent.MacroExpander.CreateV091 [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.Collections.Generic.IEnumerable`1[T][A2UI.Agent.MacroDefinition] macros [None], System.Collections.Generic.IEnumerable`1[T][System.Text.Json.JsonElement] catalogs [None], A2UI.Agent.MacroExpander?& expander [Out], A2UI.Agent.MacroExpanderOptions? options [Optional, HasDefault] = )
+M A2UI.Agent.MacroExpander.CreateV091 [Public, Static, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.Collections.Generic.IEnumerable`1[T][A2UI.Agent.MacroDefinition] macros [None], System.Collections.Generic.IReadOnlyDictionary`2[TKey,TValue][System.String, A2UI.Core.LegacyCatalog] catalogs [None], A2UI.Agent.MacroExpander?& expander [Out], A2UI.Agent.MacroExpanderOptions? options [Optional, HasDefault] = )
 M A2UI.Agent.MacroExpander.Expand [Public, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.Collections.Generic.IEnumerable`1[T][A2UI.Core.WireMessage] messages [None], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]& expanded [Out], System.Collections.Generic.IReadOnlyDictionary`2[TKey,TValue][System.String, System.String?]? surfaceCatalogs [Optional, HasDefault] = )
+M A2UI.Agent.MacroExpander.ExpandV091 [Public, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.Collections.Generic.IEnumerable`1[T][System.Text.Json.JsonElement] messages [None], System.Collections.Generic.IReadOnlyList`1[T][System.Text.Json.JsonElement]& expanded [Out], System.Collections.Generic.IReadOnlyDictionary`2[TKey,TValue][System.String, System.String?]? surfaceCatalogs [Optional, HasDefault] = )
+M A2UI.Agent.MacroExpander.ToInferenceV091 [Public, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.Collections.Generic.IEnumerable`1[T][System.Text.Json.JsonElement] messages [None], System.Collections.Generic.IReadOnlyList`1[T][System.Text.Json.JsonElement]& inference [Out])
 M A2UI.Agent.MacroExpanderOptions.<Clone>$ [Public, HideBySig] -> A2UI.Agent.MacroExpanderOptions ()
 M A2UI.Agent.MacroExpanderOptions.Equals [Public, Final, Virtual, HideBySig, VtableLayoutMask] -> System.Boolean (A2UI.Agent.MacroExpanderOptions? other [None])
 M A2UI.Agent.MacroExpanderOptions.Equals [Public, Virtual, HideBySig] -> System.Boolean (System.Object? obj [None])
@@ -614,8 +625,10 @@ P A2UI.Agent.ExpressStream.InBlock : System.Boolean ()
 P A2UI.Agent.IAgentPrompt.Text : System.String ()
 P A2UI.Agent.InferenceResponsePart.Messages : System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]? () init
 P A2UI.Agent.InferenceResponsePart.Text : System.String? () init
+P A2UI.Agent.LegacyDirectJsonStream.IgnoreUnknownSurfaceDeletes : System.Boolean () init
 P A2UI.Agent.LegacyDirectJsonStream.InBlock : System.Boolean ()
 P A2UI.Agent.LegacyDirectJsonStream.PreserveTextWhitespace : System.Boolean () init
+P A2UI.Agent.LegacyDirectJsonStream.RepairMalformedBlocks : System.Boolean () init
 P A2UI.Agent.LegacyDirectJsonStream.ReportCompleteMessageErrors : System.Boolean () init
 P A2UI.Agent.LegacyStreamPart.Error : A2UI.Core.A2uiDiagnostic? () init
 P A2UI.Agent.LegacyStreamPart.Messages : System.Collections.Generic.IReadOnlyList`1[T][System.Text.Json.JsonElement]? () init
@@ -706,6 +719,7 @@ T A2UI.Agent.IAgentPrompt [Public, ClassSemanticsMask, Abstract, BeforeFieldInit
 T A2UI.Agent.InferenceFormatKind [Public, Sealed] : System.Enum [System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable]
 T A2UI.Agent.InferenceResponsePart [Public, Sealed, BeforeFieldInit] : System.Object [System.IEquatable`1[A2UI.Agent.InferenceResponsePart]]
 T A2UI.Agent.LegacyDirectJsonStream [Public, Sealed, BeforeFieldInit] : System.Object []
+T A2UI.Agent.LegacyInferencePrompt [Public, Abstract, Sealed, BeforeFieldInit] : System.Object []
 T A2UI.Agent.LegacyStreamPart [Public, Sealed, BeforeFieldInit] : System.Object [System.IEquatable`1[A2UI.Agent.LegacyStreamPart]]
 T A2UI.Agent.MacroBody [Public, Sealed] : System.MulticastDelegate [System.ICloneable, System.Runtime.Serialization.ISerializable]
 T A2UI.Agent.MacroDefinition [Public, Sealed, BeforeFieldInit] : System.Object []

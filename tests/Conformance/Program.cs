@@ -79,7 +79,10 @@ foreach (var suite in new[] { "core", "agent" })
             var legacyAction = OutboundCases.HandlesLegacyAction(path, profile);
             var legacyExpression = FunctionCases.HandlesLegacyExpression(path, id);
             var legacyPromptOrLoad = DirectJsonV091Checks.HandlesPromptOrLoad(path, id);
-            var legacyCase = legacyPromptOrLoad || legacyExpression || legacyAction || legacyBuilder || legacyStream || legacySurface || legacyCatalog || legacyExpressPrompt || legacyWire || legacyRendererCapabilities || legacyCommonType || legacyStandaloneFunction || DirectJsonV091Checks.Handles(path, id);
+            var legacyMacro = MacroCases.HandlesLegacy(path, id, profile);
+            var legacyExpress = ExpressCases.HandlesLegacy(path, profile);
+            var legacyFormat = AgentCases.HandlesLegacyFormat(path, profile);
+            var legacyCase = legacyFormat || legacyExpress || legacyMacro || legacyPromptOrLoad || legacyExpression || legacyAction || legacyBuilder || legacyStream || legacySurface || legacyCatalog || legacyExpressPrompt || legacyWire || legacyRendererCapabilities || legacyCommonType || legacyStandaloneFunction || DirectJsonV091Checks.Handles(path, id);
             if (!legacyCase && !IsSharedPathCase(path, test) && ProfileCases.Classify(path, id) is { } classification)
             {
                 var status = profile == "0.9.1" && classification.Status == "excluded" ? "pending" : classification.Status;
@@ -171,6 +174,12 @@ foreach (var suite in new[] { "core", "agent" })
                 {
                     if (legacyCommonType)
                         CommonTypesV091Cases.Run(test, assets);
+                    else if (legacyFormat)
+                        AgentCases.RunLegacyFormat(test);
+                    else if (legacyExpress)
+                        ExpressCases.RunLegacy(test, assets);
+                    else if (legacyMacro)
+                        MacroCases.RunLegacy(test, document, assets);
                     else if (legacyPromptOrLoad)
                         DirectJsonV091Checks.RunPromptOrLoad(test, assets);
                     else if (legacyExpression)

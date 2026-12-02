@@ -43,13 +43,18 @@ public sealed partial class MacroExpander
     private static readonly Lazy<CatalogRegistry> BuiltInBasic = new(() => new CatalogRegistry());
 
     private readonly CatalogRegistry _catalogs;
+    private readonly Dictionary<string, LegacyCatalog>? _legacyCatalogs;
+    private bool IsLegacy => _legacyCatalogs is not null;
+    private IReadOnlyCollection<string> CatalogIds => _legacyCatalogs is null ? _catalogs.CatalogIds : _legacyCatalogs.Keys;
     private readonly MacroDefinition[] _macros;
     private readonly Dictionary<string, List<MacroDefinition>> _byName;
     private readonly MacroExpanderOptions _options;
 
-    private MacroExpander(CatalogRegistry catalogs, MacroDefinition[] macros, MacroExpanderOptions options)
+    private MacroExpander(CatalogRegistry catalogs, MacroDefinition[] macros, MacroExpanderOptions options,
+        Dictionary<string, LegacyCatalog>? legacyCatalogs = null)
     {
         _catalogs = catalogs;
+        _legacyCatalogs = legacyCatalogs;
         _macros = macros;
         _options = options;
         _byName = new(StringComparer.Ordinal);
@@ -83,7 +88,7 @@ public sealed partial class MacroExpander
         var seen = new HashSet<(string?, string)>();
         foreach (var macro in list)
         {
-            if (Check(macro) is { } problem)
+            if (Check(macro, legacy: false) is { } problem)
                 return problem;
             if (!seen.Add((macro.CatalogId, macro.Name)))
                 return Invalid(macro, "Macro is defined more than once in the same catalog.");
@@ -93,16 +98,16 @@ public sealed partial class MacroExpander
         return null;
     }
 
-    private static A2uiDiagnostic? Check(MacroDefinition macro)
+    private static A2uiDiagnostic? Check(MacroDefinition macro, bool legacy)
     {
-        if (macro.ProtocolVersion != WireMessage.Version)
-            return Invalid(macro, $"Macro targets protocol version {macro.ProtocolVersion}. Only {WireMessage.Version} is supported.");
+        if (legacy ? !IsLegacyVersion(macro.ProtocolVersion) : macro.ProtocolVersion != WireMessage.Version)
+            return Invalid(macro, $"Macro targets incompatible protocol version {macro.ProtocolVersion}.");
         if (macro.CatalogId is { Length: 0 })
             return Invalid(macro, "The catalog ID must not be empty.");
         if (!UnicodeIdentifiers.IsIdentifier(macro.Name))
             return Invalid(macro, "The name must be a UAX #31 identifier.");
         // The reserved name applies after compatibility normalisation, so a full-width spelling is also rejected.
-        if (macro.Name.Normalize(NormalizationForm.FormKC) == "Surface")
+        if (!legacy && macro.Name.Normalize(NormalizationForm.FormKC) == "Surface")
             return Invalid(macro, "Surface is reserved.");
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var parameter in macro.Parameters)
@@ -129,6 +134,17 @@ public sealed partial class MacroExpander
     public A2uiDiagnostic? Expand(IEnumerable<WireMessage> messages, out IReadOnlyList<WireMessage> expanded,
         IReadOnlyDictionary<string, string?>? surfaceCatalogs = null)
     {
+        if (IsLegacy)
+        {
+            expanded = Array.Empty<WireMessage>();
+            return new("ValidationError", "/version", "Expected an A2UI 1.0 macro expander.");
+        }
+        return ExpandCore(messages, out expanded, surfaceCatalogs);
+    }
+
+    private A2uiDiagnostic? ExpandCore(IEnumerable<WireMessage> messages, out IReadOnlyList<WireMessage> expanded,
+        IReadOnlyDictionary<string, string?>? surfaceCatalogs)
+    {
         ArgumentNullException.ThrowIfNull(messages);
         expanded = Array.Empty<WireMessage>();
         var run = new Expansion(this, surfaceCatalogs);
@@ -148,12 +164,12 @@ public sealed partial class MacroExpander
     }
 
     private bool Defines(string catalogId, string component) =>
-        _catalogs.TryGetDefinition(catalogId, out var definition) &&
+        TryGetDefinition(catalogId, out var definition) &&
         definition.TryGetProperty("components", out var components) && components.TryGetProperty(component, out _);
 
-    private bool AnyDefines(string component) => _catalogs.CatalogIds.Any(id => Defines(id, component));
+    private bool AnyDefines(string component) => CatalogIds.Any(id => Defines(id, component));
 
-    private bool IsRegistered(string catalogId) => _catalogs.TryGetDefinition(catalogId, out _);
+    private bool IsRegistered(string catalogId) => TryGetDefinition(catalogId, out _);
 
     // The catalog that a component without an explicit catalog resolves to, in the order that decides a macro call.
     private MacroDefinition? Resolve(string name, string? explicitCatalog, MacroDefinition? enclosing, SurfaceInfo surface)
@@ -190,8 +206,13 @@ public sealed partial class MacroExpander
     {
         schema = default;
         document = default;
-        if (owner is not null && _catalogs.TryGetDefinition(owner, out document))
+        if (owner is not null && TryGetDefinition(owner, out document))
             return document.TryGetProperty("components", out var registered) && registered.TryGetProperty(name, out schema);
+        if (IsLegacy)
+        {
+            document = LegacyCatalog.BasicV09.Definition;
+            return document.GetProperty("components").TryGetProperty(name, out schema);
+        }
         return BuiltInBasic.Value.TryGetDefinition(CatalogRegistry.BasicCatalogId, out document) &&
             document.TryGetProperty("components", out var basic) && basic.TryGetProperty(name, out schema);
     }

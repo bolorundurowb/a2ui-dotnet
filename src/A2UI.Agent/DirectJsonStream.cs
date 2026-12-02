@@ -107,6 +107,14 @@ public sealed partial class DirectJsonStream
             }
             if (_wrapped && input[i] == '<')
             {
+                if (RepairLegacyBlocks && !_inString && input.AsSpan(i).StartsWith(Open, StringComparison.Ordinal))
+                {
+                    // An explicit new delimiter abandons the incomplete block. Already delivered messages remain committed.
+                    Reset();
+                    i += Open.Length - 1;
+                    start = i + 1;
+                    continue;
+                }
                 if (input.AsSpan(i).StartsWith(Close, StringComparison.Ordinal))
                 {
                     if (!_inString)
@@ -471,7 +479,7 @@ public sealed partial class DirectJsonStream
         {
             var partial = raw[(stringStart + 1)..];
             var prefix = raw[..stringStart].TrimEnd();
-            if (escaped && _legacy is null || !prefix.EndsWith(':') || key is null || !_keys.Contains(key) ||
+            if (escaped && (_legacy is null || RepairLegacyBlocks) || !prefix.EndsWith(':') || key is null || !_keys.Contains(key) ||
                 partial.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
                 partial.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
                 partial.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return null;

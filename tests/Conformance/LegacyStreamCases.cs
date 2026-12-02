@@ -21,7 +21,8 @@ internal static class LegacyStreamCases
                 "test_multiple_a2ui_blocks_v09" or "test_circular_reference_detection_v09" or
                 "test_self_reference_detection_v09" or "test_create_surface_missing_catalog_id_v09" or
                 "test_strict_begin_rendering_validation_v09" or "test_yield_validation_failure_v09" or
-                "test_custom_cuttable_keys");
+                "test_custom_cuttable_keys" or "test_partial_paths_v09" or "test_cut_path_v09" or
+                "test_cut_number_literals_v09" or "test_cut_escape_sequences_v09" or "test_delete_surface_buffering_v09");
 
     internal static void Run(JsonElement test, string assets)
     {
@@ -44,7 +45,12 @@ internal static class LegacyStreamCases
             "test_split_tag_handling_for_text_v09" or "test_multiple_a2ui_blocks_v09";
         var validate = !test.TryGetProperty("disableValidation", out var setting) || !setting.GetBoolean();
         LegacyDirectJsonStream Create() => new(new LegacySurfaceState(definitions, validateCatalogue: validate), keys, wrapped,
-            modern && args.TryGetProperty("after_rejected_block", out _)) { PreserveTextWhitespace = preserveText, ReportCompleteMessageErrors = !modern };
+            modern && args.TryGetProperty("after_rejected_block", out _)) {
+                PreserveTextWhitespace = preserveText,
+                ReportCompleteMessageErrors = !modern,
+                RepairMalformedBlocks = !modern,
+                IgnoreUnknownSurfaceDeletes = !modern
+            };
 
         var stream = Create();
         var yielded = new List<LegacyStreamPart>();

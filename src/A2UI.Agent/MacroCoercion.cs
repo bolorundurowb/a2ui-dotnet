@@ -28,12 +28,13 @@ internal static class MacroCoercion
     internal static bool IsSlot(MacroParameterType type) =>
         type is MacroParameterType.Component or MacroParameterType.ComponentList or MacroParameterType.ChildList;
 
-    internal static JsonObject Coerce(MacroDefinition macro, JsonObject call, string path)
+    internal static JsonObject Coerce(MacroDefinition macro, JsonObject call, string path, bool legacy)
     {
         var declared = macro.Parameters.Select(parameter => parameter.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var member in call)
             if (member.Key is not ("component" or "id") && !declared.Contains(member.Key) &&
-                Array.IndexOf(EnvelopeKeys, member.Key) < 0)
+                Array.IndexOf(EnvelopeKeys, member.Key) < 0 &&
+                !(legacy && member.Key is "catalogId" or "metadata" or "accessibility" or "checks"))
                 throw MacroFailure.Argument(path + "/" + member.Key, $"Macro {macro.Name} does not declare {member.Key}.");
 
         var arguments = new JsonObject();
@@ -50,13 +51,13 @@ internal static class MacroCoercion
                 continue;
             }
 
-            arguments[parameter.Name] = CoerceValue(parameter, supplied, location);
+            arguments[parameter.Name] = CoerceValue(parameter, supplied, location, legacy);
         }
 
         return arguments;
     }
 
-    private static JsonNode CoerceValue(MacroParameter parameter, JsonNode value, string path)
+    private static JsonNode CoerceValue(MacroParameter parameter, JsonNode value, string path, bool legacy)
     {
         switch (parameter.Type)
         {
@@ -79,15 +80,15 @@ internal static class MacroCoercion
                 return value is JsonObject template && template["path"] is JsonValue && template["componentId"] is JsonValue
                     ? template.DeepClone() : IdList(value, path);
             case MacroParameterType.Action:
-                return Action(value, path);
+                return Action(value, path, legacy);
             case MacroParameterType.DynamicString:
-                return IsBinding(value) || Kind(value, JsonValueKind.String) ? value.DeepClone() : throw Invalid(path, "a string, binding or function call");
+                return IsBinding(value, legacy) || Kind(value, JsonValueKind.String) ? value.DeepClone() : throw Invalid(path, "a string, binding or function call");
             case MacroParameterType.DynamicNumber:
-                return IsBinding(value) || Kind(value, JsonValueKind.Number) ? value.DeepClone() : throw Invalid(path, "a number, binding or function call");
+                return IsBinding(value, legacy) || Kind(value, JsonValueKind.Number) ? value.DeepClone() : throw Invalid(path, "a number, binding or function call");
             case MacroParameterType.DynamicBoolean:
-                return IsBinding(value) || Kind(value, JsonValueKind.True, JsonValueKind.False) ? value.DeepClone() : throw Invalid(path, "a boolean, binding or function call");
+                return IsBinding(value, legacy) || Kind(value, JsonValueKind.True, JsonValueKind.False) ? value.DeepClone() : throw Invalid(path, "a boolean, binding or function call");
             case MacroParameterType.DynamicStringList:
-                return IsBinding(value) || value is JsonArray strings && strings.All(item => Kind(item, JsonValueKind.String))
+                return IsBinding(value, legacy) || value is JsonArray strings && strings.All(item => Kind(item, JsonValueKind.String))
                     ? value.DeepClone() : throw Invalid(path, "a list of strings, binding or function call");
             case MacroParameterType.DynamicValue:
                 return value.DeepClone();
@@ -102,9 +103,9 @@ internal static class MacroCoercion
         }
     }
 
-    private static bool IsBinding(JsonNode? value) =>
-        value is JsonObject members && (Kind(members["@call"], JsonValueKind.String) ||
-            members.Count == 1 && Kind(members["@path"], JsonValueKind.String));
+    private static bool IsBinding(JsonNode? value, bool legacy) =>
+        value is JsonObject members && (Kind(members[legacy ? "call" : "@call"], JsonValueKind.String) ||
+            members.Count == 1 && Kind(members[legacy ? "path" : "@path"], JsonValueKind.String));
 
     private static bool Kind(JsonNode? value, params JsonValueKind[] kinds) =>
         value is JsonValue primitive && Array.IndexOf(kinds, primitive.GetValueKind()) >= 0;
@@ -131,13 +132,13 @@ internal static class MacroCoercion
         return (JsonArray)value.DeepClone();
     }
 
-    private static JsonNode Action(JsonNode value, string path)
+    private static JsonNode Action(JsonNode value, string path, bool legacy)
     {
         if (Kind(value, JsonValueKind.String))
             return new JsonObject { ["event"] = new JsonObject { ["name"] = value.GetValue<string>() } };
         if (value is not JsonObject action)
             throw Invalid(path, "an action");
-        if (Kind(action["@call"], JsonValueKind.String))
+        if (Kind(action[legacy ? "call" : "@call"], JsonValueKind.String))
             return new JsonObject { ["functionCall"] = action.DeepClone() };
         if (action["event"] is JsonObject || action["functionCall"] is JsonObject)
             return action.DeepClone();

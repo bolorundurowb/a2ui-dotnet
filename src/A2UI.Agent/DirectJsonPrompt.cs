@@ -99,6 +99,12 @@ public sealed class DirectJsonPrompt : IAgentPrompt
         string? workflowDescription = null, string? uiDescription = null, string version = "v0.9")
     {
         ArgumentNullException.ThrowIfNull(catalog);
+        return CreateLegacy([catalog], roleDescription, includeSchema, workflowDescription, uiDescription, version);
+    }
+
+    internal static DirectJsonPrompt CreateLegacy(IReadOnlyList<LegacyCatalog> catalogs, string roleDescription,
+        bool includeSchema, string? workflowDescription, string? uiDescription, string version)
+    {
         ArgumentNullException.ThrowIfNull(roleDescription);
         if (version is not ("v0.9" or "v0.9.1"))
             throw new ArgumentOutOfRangeException(nameof(version));
@@ -110,11 +116,11 @@ public sealed class DirectJsonPrompt : IAgentPrompt
             blocks.Add("## UI Description:\n\n" + uiDescription.Trim());
 
         if (includeSchema)
-            blocks.Add(Block([
+            blocks.Add(Block(new[]
+            {
                 "### Server To Client Schema:\n" + ProtocolSchemas.GetLegacyAgentToRendererSchema(version).GetRawText(),
-                "### Common Types Schema:\n" + ProtocolSchemas.CommonTypesV091.GetRawText(),
-                "### Catalog Schema:\n" + catalog.ToJson()
-            ]));
+                "### Common Types Schema:\n" + ProtocolSchemas.CommonTypesV091.GetRawText()
+            }.Concat(catalogs.Select(catalog => "### Catalog Schema:\n" + catalog.ToJson()))));
 
         return new(string.Join("\n\n", blocks), version);
     }

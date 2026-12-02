@@ -18,6 +18,98 @@ internal static class MacroCases
 
     internal static bool IsLegacy(JsonElement test) => Normalise(Version(test)) != WireMessage.Version;
 
+    private const string LegacyBasicId = "https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json";
+
+    internal static bool HandlesLegacy(string path, string id, string profile) => path == Path && profile == "0.9.1";
+
+    internal static void RunLegacy(JsonElement test, JsonElement document, string assets)
+    {
+        var ids = Strings(test, "base_catalogs") ?? [LegacyBasicId];
+        var catalogs = new Dictionary<string, LegacyCatalog>(StringComparer.Ordinal);
+        foreach (var id in ids.Append(Read(test, "catalog_id")).OfType<string>().Distinct(StringComparer.Ordinal))
+            catalogs[id] = LegacyCatalog.BasicV09;
+        var version = Normalise(Read(test, "macro_version") ?? Version(test));
+        var macros = ReadMacros(test, document, version);
+        var options = new MacroExpanderOptions
+        {
+            ErrorMode = Read(test, "on_error") == "raise" ? MacroErrorMode.Raise : MacroErrorMode.Passthrough
+        };
+        var useMixedBase = ids.Contains(CatalogRegistry.BasicCatalogId, StringComparer.Ordinal);
+        MacroExpander? expander;
+        var diagnostic = useMixedBase
+            ? MacroExpander.CreateV091(macros, ids.Select(id => id == CatalogRegistry.BasicCatalogId
+                ? JsonSerializer.SerializeToElement(JsonNode.Parse(File.ReadAllText(System.IO.Path.Combine(assets, "catalogs/basic/v1/catalog.json"))))
+                : LegacyCatalog.BasicV09.Definition), out expander, options)
+            : MacroExpander.CreateV091(macros, catalogs, out expander, options);
+        if (diagnostic is null)
+        {
+            var action = Read(test, "action");
+            if (action is "to_catalog" or "transform_to_inference_catalog" or "transform_catalog")
+            {
+                var expect = test.TryGetProperty("expect", out var found) ? found : default;
+                string definition;
+                if (action == "to_catalog")
+                    diagnostic = expander!.CreateCatalog(Read(test, "expander_catalog_id"), out definition);
+                else
+                    diagnostic = expander!.AugmentCatalog(LegacyBasicId, "https://example.com/inference.json",
+                        Strings(test, "passthrough_components"), out definition);
+                if (diagnostic is null && expect.ValueKind == JsonValueKind.Object)
+                    CheckCatalog(JsonNode.Parse(definition)!.AsObject(), expect);
+            }
+            else
+            {
+                var surface = Read(test, "surface_id") ?? "conformance";
+                var messages = Envelopes(test, surface, Version(test)).Select(envelope => JsonSerializer.SerializeToElement(envelope)).ToArray();
+                IReadOnlyList<JsonElement> expanded;
+                diagnostic = action == "transform_to_inference" ? expander!.ToInferenceV091(messages, out expanded) :
+                    expander!.ExpandV091(messages, out expanded);
+                if (diagnostic is null && action == "transform_to_inference")
+                    Require(messages.Length == expanded.Count && messages.Zip(expanded).All(pair => CoreCases.Equal(pair.First, pair.Second)),
+                        "Reverse transport changed the envelopes.");
+                else if (diagnostic is null)
+                {
+                    var actual = new JsonArray(expanded.Select(message => JsonNode.Parse(message.GetRawText())).ToArray());
+                    if (test.TryGetProperty("golden", out var golden))
+                    {
+                        var file = System.IO.Path.Combine(assets, "conformance/agent/macros/golden", golden.GetString()!);
+                        Require(Same(actual, JsonNode.Parse(File.ReadAllText(file))), "The legacy expansion differs: " + actual.ToJsonString());
+                    }
+                    if (test.TryGetProperty("expect", out var expected))
+                        CheckTransport(actual, expected);
+                    var settings = test.TryGetProperty("validation", out var validation) ? validation : default;
+                    if (!Flag(settings, "skip_renderer_validation"))
+                    {
+                        var strict = !Flag(settings, "allow_missing_root") && !Flag(settings, "allow_dangling_references") &&
+                            !Flag(settings, "allow_orphan_components");
+                        var state = new LegacySurfaceState(catalogs, validateCatalogue: true, validateGraph: strict);
+                        if (!actual.Any(envelope => envelope?["createSurface"] is not null))
+                        {
+                            var create = new JsonObject
+                            {
+                                ["version"] = Version(test),
+                                ["createSurface"] = new JsonObject { ["surfaceId"] = surface, ["catalogId"] = LegacyBasicId }
+                            };
+                            diagnostic = state.Apply(Encoding.UTF8.GetBytes(create.ToJsonString()), out _);
+                        }
+
+                        foreach (var envelope in actual)
+                        {
+                            diagnostic ??= state.Apply(Encoding.UTF8.GetBytes(envelope!.ToJsonString()), out _);
+                            if (diagnostic is not null)
+                                break;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (test.TryGetProperty("expect_error", out var expectedError))
+            Require(diagnostic is not null && expectedError.GetProperty("category").ValueEquals(diagnostic.Code),
+                $"Unexpected legacy macro diagnostic: {diagnostic}");
+        else
+            Require(diagnostic is null, $"Unexpected legacy macro diagnostic: {diagnostic}");
+    }
+
     internal static void Run(JsonElement test, JsonElement document, string assets)
     {
         var diagnostic = test.TryGetProperty("action", out var action)
@@ -151,7 +243,7 @@ internal static class MacroCases
         return skipValidation ? null : Validate(test, document, assets, actual, surfaceId);
     }
 
-    private static IEnumerable<JsonNode> Envelopes(JsonElement test, string surfaceId)
+    private static IEnumerable<JsonNode> Envelopes(JsonElement test, string surfaceId, string version = WireMessage.Version)
     {
         if (test.TryGetProperty("messages", out var sequence))
         {
@@ -167,12 +259,12 @@ internal static class MacroCases
         if (Read(test, "catalog_id") is { } catalogId)
             yield return new JsonObject
             {
-                ["version"] = WireMessage.Version,
+                ["version"] = version,
                 ["createSurface"] = new JsonObject { ["surfaceId"] = surfaceId, ["catalogId"] = catalogId }
             };
         yield return new JsonObject
         {
-            ["version"] = WireMessage.Version,
+            ["version"] = version,
             ["updateComponents"] = new JsonObject { ["surfaceId"] = surfaceId, ["components"] = components }
         };
     }
@@ -263,8 +355,18 @@ internal static class MacroCases
     {
         var ids = Strings(test, "base_catalogs") ?? [CatalogRegistry.BasicCatalogId];
         var registry = Registry(document, assets, ids, Read(test, "catalog_id"));
-        var scope = Read(test, "macro_catalog_id");
         var caseVersion = Normalise(Read(test, "macro_version") ?? Version(test));
+        var macros = ReadMacros(test, document, caseVersion);
+        var options = new MacroExpanderOptions
+        {
+            ErrorMode = Read(test, "on_error") == "raise" ? MacroErrorMode.Raise : MacroErrorMode.Passthrough
+        };
+        return MacroExpander.Create(macros, registry, out expander, options);
+    }
+
+    private static IReadOnlyList<MacroDefinition> ReadMacros(JsonElement test, JsonElement document, string caseVersion)
+    {
+        var scope = Read(test, "macro_catalog_id");
         var macros = new List<MacroDefinition>();
         if (!(test.TryGetProperty("empty_macros", out var empty) && empty.GetBoolean()))
         {
@@ -272,7 +374,12 @@ internal static class MacroCases
             {
                 var owner = Read(entry, "catalog_id");
                 if (owner is null || owner == scope)
-                    macros.Add(Macro(entry, owner, Normalise(Read(entry, "protocol_version") ?? caseVersion)));
+                {
+                    var declared = Normalise(Read(entry, "protocol_version") ?? caseVersion);
+                    if (declared == WireMessage.Version && caseVersion != WireMessage.Version)
+                        continue;
+                    macros.Add(Macro(entry, owner, declared));
+                }
             }
         }
 
@@ -286,11 +393,7 @@ internal static class MacroCases
             macros.Add(new MacroDefinition(colliding.Name, colliding.Parameters, colliding.Body) { ProtocolVersion = caseVersion });
         }
 
-        var options = new MacroExpanderOptions
-        {
-            ErrorMode = Read(test, "on_error") == "raise" ? MacroErrorMode.Raise : MacroErrorMode.Passthrough
-        };
-        return MacroExpander.Create(macros, registry, out expander, options);
+        return macros;
     }
 
     private static MacroDefinition Macro(JsonElement entry, string? catalogId, string protocolVersion)
@@ -310,7 +413,8 @@ internal static class MacroCases
 
         var template = ToNode(entry.GetProperty("template"))!.AsObject();
         // The pinned 1.0 Basic Catalog has no heading variants. The suite's templates still use the v0.9 names.
-        RewriteHeadings(template);
+        if (protocolVersion == WireMessage.Version)
+            RewriteHeadings(template);
         var built = MacroDefinition.FromTemplate(entry.GetProperty("name").GetString()!, parameters, template);
         var body = built.Body;
         // The suite describes some behaviour only as comments beside the template, so the harness supplies it.
@@ -397,6 +501,9 @@ internal static class MacroCases
 
         return registry;
     }
+
+    private static bool Flag(JsonElement settings, string name) =>
+        settings.ValueKind == JsonValueKind.Object && settings.TryGetProperty(name, out var flag) && flag.GetBoolean();
 
     private static string[]? Strings(JsonElement test, string name) =>
         test.TryGetProperty(name, out var list) ? list.EnumerateArray().Select(item => item.GetString()!).ToArray() : null;

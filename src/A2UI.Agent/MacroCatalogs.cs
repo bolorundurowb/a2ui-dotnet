@@ -44,10 +44,12 @@ public sealed partial class MacroExpander
         ArgumentNullException.ThrowIfNull(baseCatalogId);
         ArgumentException.ThrowIfNullOrEmpty(catalogId);
         definition = string.Empty;
-        if (!_catalogs.TryGetDefinition(baseCatalogId, out var source))
+        if (!TryGetDefinition(baseCatalogId, out var source))
             return new("CatalogError", "/baseCatalogId", "The base catalog is not registered.");
         var catalog = (JsonObject)JsonNode.Parse(source.GetRawText())!;
-        if (catalog["protocolVersion"]?.GetValue<string>() != WireMessage.Version)
+        if (IsLegacy)
+            catalog["protocolVersion"] ??= "0.9.1";
+        else if (catalog["protocolVersion"]?.GetValue<string>() != WireMessage.Version)
             return new("ValidationError", "/protocolVersion", $"Macros target protocol version {WireMessage.Version}.");
 
         var components = catalog["components"] as JsonObject ?? [];
@@ -75,10 +77,10 @@ public sealed partial class MacroExpander
         return Finish(catalog, out definition);
     }
 
-    private static JsonObject NewCatalog(string catalogId, JsonObject components) => new()
+    private JsonObject NewCatalog(string catalogId, JsonObject components) => new()
     {
         ["$schema"] = "https://json-schema.org/draft/2020-12/schema",
-        ["protocolVersion"] = WireMessage.Version,
+        ["protocolVersion"] = IsLegacy ? "0.9.1" : WireMessage.Version,
         ["catalogId"] = catalogId,
         ["components"] = components,
         ["$defs"] = new JsonObject { ["anyFunction"] = new JsonObject { ["not"] = new JsonObject() } }
@@ -99,15 +101,17 @@ public sealed partial class MacroExpander
     }
 
     // The catalog is checked by registering it in a scratch registry, so the output is a catalog that Core accepts.
-    private static A2uiDiagnostic? Finish(JsonObject catalog, out string definition)
+    private A2uiDiagnostic? Finish(JsonObject catalog, out string definition)
     {
         definition = catalog.ToJsonString();
+        if (IsLegacy)
+            return LegacyCatalog.TryLoad(Encoding.UTF8.GetBytes(definition), out _, out var legacyError) ? null : legacyError;
         return new CatalogRegistry(includeBasicCatalog: false).TryRegister(Encoding.UTF8.GetBytes(definition), out var problem)
             ? null
             : problem;
     }
 
-    private static JsonObject ComponentSchema(MacroDefinition macro)
+    private JsonObject ComponentSchema(MacroDefinition macro)
     {
         var properties = new JsonObject
         {
@@ -128,7 +132,7 @@ public sealed partial class MacroExpander
         return schema;
     }
 
-    private static JsonObject ParameterSchema(MacroParameter parameter)
+    private JsonObject ParameterSchema(MacroParameter parameter)
     {
         switch (parameter.Type)
         {
@@ -148,7 +152,7 @@ public sealed partial class MacroExpander
             default:
                 return CommonType(parameter.Type switch
                 {
-                    MacroParameterType.Component => "Child",
+                    MacroParameterType.Component => IsLegacy ? "ComponentId" : "Child",
                     MacroParameterType.ComponentList or MacroParameterType.ChildList => "ChildList",
                     MacroParameterType.Action => "Action",
                     MacroParameterType.DynamicString => "DynamicString",
