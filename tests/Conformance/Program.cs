@@ -1,6 +1,9 @@
 using System.Text.Json;
 using YamlDotNet.Serialization;
 
+if (args is ["--legacy-review-regressions"])
+    return LegacyReviewChecks.Run();
+
 if (args.Length == 3 && args[2] == "--express-peer")
 {
     ExpressCases.ExportGoldenCorpus(Path.GetFullPath(args[0]), args[1]);
