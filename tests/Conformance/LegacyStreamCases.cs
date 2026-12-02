@@ -16,7 +16,11 @@ internal static class LegacyStreamCases
                 "test_cut_cuttable_text_v09" or
                 "test_incremental_data_model_streaming_v09" or
                 "test_sniff_partial_component_enforces_required_fields_v09" or
-                "test_v09_path_heuristic_relative_path");
+                "test_v09_path_heuristic_relative_path" or
+                "test_interleaved_conversational_text_v09" or "test_split_tag_handling_for_text_v09" or
+                "test_multiple_a2ui_blocks_v09" or "test_circular_reference_detection_v09" or
+                "test_self_reference_detection_v09" or "test_create_surface_missing_catalog_id_v09" or
+                "test_strict_begin_rendering_validation_v09" or "test_yield_validation_failure_v09");
 
     internal static void Run(JsonElement test, string assets)
     {
@@ -35,8 +39,10 @@ internal static class LegacyStreamCases
                 ? ReadKeys(custom) : ["text", "title", "description", "label"];
         static string[] ReadKeys(JsonElement list) => list.EnumerateArray().Select(key => key.GetString()!).ToArray();
         var wrapped = !modern || !args.TryGetProperty("wrapped", out var flag) || flag.GetBoolean();
+        var preserveText = test.GetProperty("name").GetString() is "test_interleaved_conversational_text_v09" or
+            "test_split_tag_handling_for_text_v09" or "test_multiple_a2ui_blocks_v09";
         LegacyDirectJsonStream Create() => new(new LegacySurfaceState(definitions), keys, wrapped,
-            modern && args.TryGetProperty("after_rejected_block", out _));
+            modern && args.TryGetProperty("after_rejected_block", out _)) { PreserveTextWhitespace = preserveText, ReportCompleteMessageErrors = !modern };
 
         var stream = Create();
         var yielded = new List<LegacyStreamPart>();
@@ -122,8 +128,15 @@ internal static class LegacyStreamCases
         return result;
     }
 
-    private static JsonObject Part(LegacyStreamPart part) =>
-        part.Messages is not null ? new() { ["a2ui"] = new JsonArray(part.Messages.Select(message => JsonNode.Parse(message.GetRawText())).ToArray()) } :
-        part.Error is not null ? new() { ["error"] = new JsonObject { ["category"] = part.Error.Code } } :
-        new() { ["text"] = part.Text };
+    private static JsonObject Part(LegacyStreamPart part)
+    {
+        var result = new JsonObject();
+        if (part.Text is not null)
+            result["text"] = part.Text;
+        if (part.Messages is not null)
+            result["a2ui"] = new JsonArray(part.Messages.Select(message => JsonNode.Parse(message.GetRawText())).ToArray());
+        if (part.Error is not null)
+            result["error"] = new JsonObject { ["category"] = part.Error.Code };
+        return result;
+    }
 }

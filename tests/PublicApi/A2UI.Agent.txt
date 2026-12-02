@@ -368,6 +368,10 @@ M A2UI.Agent.InferenceResponsePart.set_Messages [Public, HideBySig, SpecialName]
 M A2UI.Agent.InferenceResponsePart.set_Text [Public, HideBySig, SpecialName] -> System.Void (System.String? value [None])
 M A2UI.Agent.LegacyDirectJsonStream.Read [Public, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.String chunk [None], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Agent.LegacyStreamPart]& parts [Out], System.Boolean final [Optional, HasDefault] = False, System.Threading.CancellationToken cancellationToken [Optional, HasDefault] = )
 M A2UI.Agent.LegacyDirectJsonStream.get_InBlock [Public, HideBySig, SpecialName] -> System.Boolean ()
+M A2UI.Agent.LegacyDirectJsonStream.get_PreserveTextWhitespace [Public, HideBySig, SpecialName] -> System.Boolean ()
+M A2UI.Agent.LegacyDirectJsonStream.get_ReportCompleteMessageErrors [Public, HideBySig, SpecialName] -> System.Boolean ()
+M A2UI.Agent.LegacyDirectJsonStream.set_PreserveTextWhitespace [Public, HideBySig, SpecialName] -> System.Void (System.Boolean value [None])
+M A2UI.Agent.LegacyDirectJsonStream.set_ReportCompleteMessageErrors [Public, HideBySig, SpecialName] -> System.Void (System.Boolean value [None])
 M A2UI.Agent.LegacyStreamPart.<Clone>$ [Public, HideBySig] -> A2UI.Agent.LegacyStreamPart ()
 M A2UI.Agent.LegacyStreamPart.Deconstruct [Public, HideBySig] -> System.Void (System.String?& Text [Out], System.Collections.Generic.IReadOnlyList`1[T][System.Text.Json.JsonElement]?& Messages [Out], A2UI.Core.A2uiDiagnostic?& Error [Out])
 M A2UI.Agent.LegacyStreamPart.Equals [Public, Final, Virtual, HideBySig, VtableLayoutMask] -> System.Boolean (A2UI.Agent.LegacyStreamPart? other [None])
@@ -610,6 +614,8 @@ P A2UI.Agent.IAgentPrompt.Text : System.String ()
 P A2UI.Agent.InferenceResponsePart.Messages : System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]? () init
 P A2UI.Agent.InferenceResponsePart.Text : System.String? () init
 P A2UI.Agent.LegacyDirectJsonStream.InBlock : System.Boolean ()
+P A2UI.Agent.LegacyDirectJsonStream.PreserveTextWhitespace : System.Boolean () init
+P A2UI.Agent.LegacyDirectJsonStream.ReportCompleteMessageErrors : System.Boolean () init
 P A2UI.Agent.LegacyStreamPart.Error : A2UI.Core.A2uiDiagnostic? () init
 P A2UI.Agent.LegacyStreamPart.Messages : System.Collections.Generic.IReadOnlyList`1[T][System.Text.Json.JsonElement]? () init
 P A2UI.Agent.LegacyStreamPart.Text : System.String? () init

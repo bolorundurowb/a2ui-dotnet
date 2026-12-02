@@ -76,7 +76,8 @@ foreach (var suite in new[] { "core", "agent" })
             var legacySurface = LegacySurfaceCases.Handles(path, id);
             var legacyStream = LegacyStreamCases.Handles(path, id, profile);
             var legacyBuilder = path == BuilderCases.Path && profile == "0.9.1";
-            var legacyCase = legacyBuilder || legacyStream || legacySurface || legacyCatalog || legacyExpressPrompt || legacyWire || legacyRendererCapabilities || legacyCommonType || legacyStandaloneFunction || DirectJsonV091Checks.Handles(path, id);
+            var legacyAction = OutboundCases.HandlesLegacyAction(path, profile);
+            var legacyCase = legacyAction || legacyBuilder || legacyStream || legacySurface || legacyCatalog || legacyExpressPrompt || legacyWire || legacyRendererCapabilities || legacyCommonType || legacyStandaloneFunction || DirectJsonV091Checks.Handles(path, id);
             if (!legacyCase && !IsSharedPathCase(path, test) && ProfileCases.Classify(path, id) is { } classification)
             {
                 var status = profile == "0.9.1" && classification.Status == "excluded" ? "pending" : classification.Status;
@@ -168,6 +169,8 @@ foreach (var suite in new[] { "core", "agent" })
                 {
                     if (legacyCommonType)
                         CommonTypesV091Cases.Run(test, assets);
+                    else if (legacyAction)
+                        OutboundCases.RunLegacyAction(test);
                     else if (legacyBuilder)
                         BuilderCases.Run(test, assets, legacy: true);
                     else if (legacyStream)

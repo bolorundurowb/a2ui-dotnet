@@ -187,6 +187,12 @@ public sealed partial class DirectJsonStream
 
         void Text(string value, bool finish)
         {
+            if (PreserveLegacyText)
+            {
+                if (value.Length != 0)
+                    output.Add(new(Text: value));
+                return;
+            }
             if (!_startedText) value = value.TrimStart();
             var text = value.TrimEnd();
             if (!finish)

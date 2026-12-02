@@ -77,7 +77,9 @@ public static class LegacyWire
         var document = ProtocolSchemas.GetLegacyAgentToRendererSchema(spelling);
         var definition = char.ToUpperInvariant(kind[0]) + kind[1..] + "Message";
         if (Validator.Validate(envelope, document.GetProperty("$defs").GetProperty(definition), document) is { } diagnostic)
-            return new("ValidationError", diagnostic.Path, $"Invalid message field at '{diagnostic.Path}'. {diagnostic.Message}");
+            return new("ValidationError", diagnostic.Path, diagnostic.Code == "missingProperty"
+                ? $"Missing required property at '{diagnostic.Path}'."
+                : $"Invalid message field at '{diagnostic.Path}'. {diagnostic.Message}");
 
         if (kind == "updateComponents")
         {

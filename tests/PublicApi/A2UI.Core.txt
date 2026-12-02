@@ -77,6 +77,7 @@ M A2UI.Core.A2uiDiagnostic.set_Code [Public, HideBySig, SpecialName] -> System.V
 M A2UI.Core.A2uiDiagnostic.set_Message [Public, HideBySig, SpecialName] -> System.Void (System.String value [None])
 M A2UI.Core.A2uiDiagnostic.set_Path [Public, HideBySig, SpecialName] -> System.Void (System.String value [None])
 M A2UI.Core.ActionDispatcher.Dispatch [Public, HideBySig] -> A2UI.Core.ActionResult (A2UI.Core.SurfaceSnapshot surface [None], System.String sourceComponentId [None], System.String dataPath [None], System.Text.Json.JsonElement action [None], System.Boolean userInitiated [Optional, HasDefault] = True, System.Nullable`1[System.Text.Json.JsonElement] metadata [Optional, HasDefault] = )
+M A2UI.Core.ActionDispatcher.DispatchLegacyEvent [Public, HideBySig] -> A2UI.Core.A2uiDiagnostic? (A2UI.Core.SurfaceSnapshot surface [None], System.String sourceComponentId [None], System.String dataPath [None], System.Text.Json.JsonElement action [None], System.Text.Json.JsonElement& message [Out], System.String version [Optional, HasDefault] = "v0.9")
 M A2UI.Core.ActionResult.<Clone>$ [Public, HideBySig] -> A2UI.Core.ActionResult ()
 M A2UI.Core.ActionResult.Deconstruct [Public, HideBySig] -> System.Void (A2UI.Core.WireMessage?& Message [Out], A2UI.Core.RendererError?& Error [Out])
 M A2UI.Core.ActionResult.Equals [Public, Final, Virtual, HideBySig, VtableLayoutMask] -> System.Boolean (A2UI.Core.ActionResult? other [None])

@@ -27,6 +27,20 @@ public sealed class LegacyDirectJsonStream
         _stream = new DirectJsonStream(state, progressiveKeys, wrapped, continueAfterRejectedBlock, maxCharacters);
     }
 
+    /// <summary>Preserves conversational whitespace and combines text immediately before a payload with that payload.</summary>
+    public bool PreserveTextWhitespace
+    {
+        get => _stream.PreserveLegacyText;
+        init => _stream.PreserveLegacyText = value;
+    }
+
+    /// <summary>Reports invalid complete messages when their JSON object closes.</summary>
+    public bool ReportCompleteMessageErrors
+    {
+        get => _stream.ReportLegacyMessageErrors;
+        init => _stream.ReportLegacyMessageErrors = value;
+    }
+
     /// <summary>Whether the parser is currently reading a payload block.</summary>
     public bool InBlock => _stream.InBlock;
 
@@ -40,15 +54,27 @@ public sealed class LegacyDirectJsonStream
         CancellationToken cancellationToken = default)
     {
         var error = _stream.Read(chunk, out var decoded, final, cancellationToken);
-        parts = Array.AsReadOnly(decoded.Select(part => new LegacyStreamPart(part.Text,
-            part.Messages is null ? null : Array.AsReadOnly(part.Messages.Select(message => message.Envelope).ToArray()),
-            part.Error)).ToArray());
+        var output = new List<LegacyStreamPart>(decoded.Count);
+        foreach (var part in decoded)
+        {
+            var messages = part.Messages is null ? null :
+                Array.AsReadOnly(part.Messages.Select(message => message.Envelope).ToArray());
+            if (PreserveTextWhitespace && messages is not null && output.Count != 0 &&
+                output[^1] is { Text: not null, Messages: null, Error: null } previous)
+                output[^1] = previous with { Messages = messages };
+            else
+                output.Add(new(part.Text, messages, part.Error));
+        }
+        parts = output.AsReadOnly();
         return error;
     }
 }
 
 public sealed partial class DirectJsonStream
 {
+    internal bool PreserveLegacyText { get; set; }
+    internal bool ReportLegacyMessageErrors { get; set; }
+
     internal DirectJsonStream(LegacySurfaceState state, IEnumerable<string>? progressiveKeys, bool wrapped,
         bool recover, int maxCharacters)
     {
@@ -80,9 +106,12 @@ public sealed partial class DirectJsonStream
         if (raw.Length == 0 && !closed)
             return null;
         var candidates = new List<WireMessage>();
-        var diagnostic = closed ? DecodeLegacy(raw, candidates) : Preview(raw, candidates, out _, out _);
-        if (closed && diagnostic is not null)
-            return reject(diagnostic);
+        var complete = 0;
+        var diagnostic = closed ? DecodeLegacy(raw, candidates) : Preview(raw, candidates, out _, out complete);
+        if (diagnostic is not null && (closed || ReportLegacyMessageErrors))
+            return reject(ReportLegacyMessageErrors && diagnostic.Code == "ValidationError"
+                ? diagnostic with { Message = "Validation failed: " + diagnostic.Message }
+                : diagnostic);
 
         var accepted = new List<WireMessage>();
         LegacySurfaceState? candidate = null;
@@ -95,7 +124,7 @@ public sealed partial class DirectJsonStream
             candidate ??= _legacy!.ForkForStreaming();
             if (candidate.ApplyDecoded(message.Envelope, out _) is { } issue)
             {
-                if (closed)
+                if (closed || ReportLegacyMessageErrors && i < complete)
                     return reject(issue with { Code = "ValidationError" });
                 break;
             }

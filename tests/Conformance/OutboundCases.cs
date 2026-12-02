@@ -30,6 +30,25 @@ internal static class OutboundCases
             RunAction(test);
     }
 
+    internal static bool HandlesLegacyAction(string path, string profile) => path == ActionFile && profile == "0.9.1";
+
+    internal static void RunLegacyAction(JsonElement test)
+    {
+        using var empty = JsonDocument.Parse("{}");
+        var data = test.TryGetProperty("dataModel", out var model) ? model : empty.RootElement;
+        var scope = test.TryGetProperty("scope", out var declared) ? declared.GetString()! : "/";
+        var surface = new SurfaceSnapshot("s", null, false, data, new Dictionary<string, JsonElement>());
+        var dispatcher = new ActionDispatcher(new FunctionEvaluator(new CatalogRegistry()));
+        var diagnostic = dispatcher.DispatchLegacyEvent(surface, "source", scope, test.GetProperty("actionPayload"), out var message);
+        Require(diagnostic is null, $"Legacy event failed: {diagnostic}");
+        var decoded = A2UI.Agent.DirectJson.ParseV091RendererMessage(Encoding.UTF8.GetBytes(message.GetRawText()), out var envelope);
+        Require(decoded is null, $"Legacy event failed wire validation: {decoded}");
+        var body = envelope.GetProperty("action");
+        foreach (var field in test.GetProperty("expectDispatched").EnumerateObject())
+            Require(body.TryGetProperty(field.Name, out var actual) && CoreCases.Equal(actual, field.Value),
+                $"Legacy event field '{field.Name}' differs.");
+    }
+
     private static void RunError(JsonElement test, string assets)
     {
         var registry = CoreCases.BuildRegistry(test, assets);
