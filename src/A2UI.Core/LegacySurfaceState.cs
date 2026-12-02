@@ -15,6 +15,7 @@ public sealed class LegacySurfaceState
     private readonly bool _validateCatalogue;
     private readonly bool _validateGraph;
     private long _retainedBytes;
+    private bool _streaming;
 
     /// <summary>Creates a legacy state tracker for the supplied catalogue IDs.</summary>
     /// <param name="catalogues">Available catalogues keyed by the IDs accepted on the wire.</param>
@@ -33,6 +34,31 @@ public sealed class LegacySurfaceState
         _validateCatalogue = validateCatalogue;
         _validateGraph = validateGraph;
     }
+
+    internal LegacySurfaceState ForkForStreaming()
+    {
+        var fork = new LegacySurfaceState(_catalogues, validateCatalogue: true, validateGraph: false)
+        {
+            _retainedBytes = _retainedBytes,
+            _streaming = true
+        };
+        foreach (var surface in _surfaces)
+            fork._surfaces.Add(surface.Key, surface.Value);
+        return fork;
+    }
+
+    internal void CommitFrom(LegacySurfaceState candidate)
+    {
+        _surfaces.Clear();
+        foreach (var surface in candidate._surfaces)
+            _surfaces.Add(surface.Key, surface.Value);
+        _retainedBytes = candidate._retainedBytes;
+    }
+
+    internal A2uiDiagnostic? ValidateCompleteGraph(string id) =>
+        _surfaces.TryGetValue(id, out var surface) && surface.Snapshot.Components.Count != 0
+            ? ComponentGraph.ValidateLegacy(surface.Snapshot, _catalogues[surface.Snapshot.CatalogId!])
+            : null;
 
     /// <summary>Reads the committed state of a live surface.</summary>
     /// <param name="id">The surface ID.</param>
@@ -74,6 +100,12 @@ public sealed class LegacySurfaceState
         if (LegacyWire.ReadAgentMessage(utf8, out var envelope) is { } error)
             return error;
 
+        return ApplyDecoded(envelope, out rendererError);
+    }
+
+    internal A2uiDiagnostic? ApplyDecoded(JsonElement envelope, out JsonElement? rendererError)
+    {
+        rendererError = null;
         var operation = envelope.EnumerateObject().First(member => !member.NameEquals("version"));
         var body = operation.Value;
         var id = body.GetProperty("surfaceId").GetString()!;
@@ -102,14 +134,17 @@ public sealed class LegacySurfaceState
             var size = EncodedSize(theme) + Encoding.UTF8.GetByteCount(id) + Encoding.UTF8.GetByteCount(catalogId) + 2L;
             return Store(id, new(snapshot, theme, size), 0);
         }
-        if (!exists)
-            return IntegrityError(envelope, id, $"Surface not found for message: {id}", out rendererError);
         if (operation.NameEquals("deleteSurface"))
         {
-            _retainedBytes -= current!.Bytes;
-            _surfaces.Remove(id);
+            if (exists)
+            {
+                _retainedBytes -= current!.Bytes;
+                _surfaces.Remove(id);
+            }
             return null;
         }
+        if (!exists)
+            return IntegrityError(envelope, id, $"Surface not found for message: {id}", out rendererError);
 
         if (operation.NameEquals("updateDataModel"))
             return UpdateData(current!, body);
@@ -188,7 +223,8 @@ public sealed class LegacySurfaceState
             bytes += EncodedSize(component) - EncodedSize(previous);
         }
         var candidate = snapshot with { Components = components.ToImmutable() };
-        if (_validateGraph && ComponentGraph.ValidateLegacy(candidate, _catalogues[snapshot.CatalogId!]) is { } graphError)
+        if ((_validateGraph || _streaming) &&
+            ComponentGraph.ValidateLegacy(candidate, _catalogues[snapshot.CatalogId!], progressive: _streaming) is { } graphError)
             return graphError;
         return Store(snapshot.Id, surface with { Snapshot = candidate, Bytes = bytes }, surface.Bytes);
     }

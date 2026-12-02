@@ -29,11 +29,12 @@ public sealed partial class LegacyCatalog
         foreach (var common in ProtocolSchemas.CommonTypesV091.GetProperty("$defs").EnumerateObject())
             if (!definitions.ContainsKey(common.Name))
                 definitions[common.Name] = new JsonObject { ["$ref"] = "common_types.json#/$defs/" + common.Name };
-        if (!definitions.ContainsKey("anyFunction") && document["functions"] is JsonObject functions)
+        if (!definitions.ContainsKey("anyFunction"))
         {
             var choices = new JsonArray();
-            foreach (var (name, _) in functions)
-                choices.Add((JsonNode)new JsonObject { ["$ref"] = "#" + WireJson.Path("/functions", name) });
+            if (document["functions"] is JsonObject functions)
+                foreach (var (name, _) in functions)
+                    choices.Add((JsonNode)new JsonObject { ["$ref"] = "#" + WireJson.Path("/functions", name) });
             definitions["anyFunction"] = choices.Count == 0 ? JsonValue.Create(false) : new JsonObject { ["oneOf"] = choices };
         }
         if (!document.ContainsKey("$defs"))

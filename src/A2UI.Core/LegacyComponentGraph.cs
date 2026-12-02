@@ -2,7 +2,7 @@ namespace A2UI.Core;
 
 internal static partial class ComponentGraph
 {
-    internal static A2uiDiagnostic? ValidateLegacy(SurfaceSnapshot snapshot, LegacyCatalog catalogue)
+    internal static A2uiDiagnostic? ValidateLegacy(SurfaceSnapshot snapshot, LegacyCatalog catalogue, bool progressive = false)
     {
         const string path = "/updateComponents/components";
         var nodes = new Dictionary<string, Node>(StringComparer.Ordinal);
@@ -17,14 +17,14 @@ internal static partial class ComponentGraph
         }
 
         var root = snapshot.RootComponentId;
-        if (!nodes.ContainsKey(root))
+        if (!progressive && !nodes.ContainsKey(root))
             return new("missingRoot", path, "Missing root component.");
         foreach (var (id, node) in nodes)
             foreach (var edge in node.Edges)
-                if (!nodes.ContainsKey(edge.Id))
+                if (!progressive && !nodes.ContainsKey(edge.Id))
                     return new("danglingReference", edge.Path, $"Dangling reference: '{id}' references non-existent component '{edge.Id}' in field '{ToField(edge.Path)}'.");
         var depths = new Dictionary<string, int>(StringComparer.Ordinal);
-        if (Visit(root, nodes, depths, path, 0, CancellationToken.None) is { } error)
+        if (nodes.ContainsKey(root) && Visit(root, nodes, depths, path, 0, CancellationToken.None) is { } error)
             return error.Code switch
             {
                 "circularReference" when error.Message.StartsWith("Self-reference", StringComparison.Ordinal) =>
@@ -33,8 +33,14 @@ internal static partial class ComponentGraph
                 _ => error
             };
         foreach (var id in nodes.Keys)
-            if (!depths.ContainsKey(id))
+        {
+            if (depths.ContainsKey(id))
+                continue;
+            if (!progressive)
                 return new("orphanComponent", path, $"Orphaned component '{id}' is not reachable from '{root}'.");
+            if (Visit(id, nodes, depths, path, 0, CancellationToken.None) is { } unreachableError)
+                return unreachableError;
+        }
         return null;
     }
 

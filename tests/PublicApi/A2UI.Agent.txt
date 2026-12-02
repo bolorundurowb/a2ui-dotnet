@@ -30,6 +30,8 @@ C A2UI.Agent.ExpressPart [Public, HideBySig, SpecialName, RTSpecialName] (System
 C A2UI.Agent.ExpressResponsePart [Public, HideBySig, SpecialName, RTSpecialName] (System.String? Text [None], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]? Messages [None])
 C A2UI.Agent.ExpressStream [Public, HideBySig, SpecialName, RTSpecialName] (A2UI.Agent.RendererState state [None], System.Collections.Generic.IEnumerable`1[T][System.String]? progressiveKeys [Optional, HasDefault] = , System.Boolean wrapped [Optional, HasDefault] = True, System.Boolean continueAfterRejectedBlock [Optional, HasDefault] = False, System.Int32 maxCharacters [Optional, HasDefault] = 1048576, System.String surfaceId [Optional, HasDefault] = "default_surface")
 C A2UI.Agent.InferenceResponsePart [Public, HideBySig, SpecialName, RTSpecialName] (System.String? Text [None], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]? Messages [None])
+C A2UI.Agent.LegacyDirectJsonStream [Public, HideBySig, SpecialName, RTSpecialName] (A2UI.Core.LegacySurfaceState state [None], System.Collections.Generic.IEnumerable`1[T][System.String]? progressiveKeys [Optional, HasDefault] = , System.Boolean wrapped [Optional, HasDefault] = True, System.Boolean continueAfterRejectedBlock [Optional, HasDefault] = False, System.Int32 maxCharacters [Optional, HasDefault] = 1048576)
+C A2UI.Agent.LegacyStreamPart [Public, HideBySig, SpecialName, RTSpecialName] (System.String? Text [Optional, HasDefault] = , System.Collections.Generic.IReadOnlyList`1[T][System.Text.Json.JsonElement]? Messages [Optional, HasDefault] = , A2UI.Core.A2uiDiagnostic? Error [Optional, HasDefault] = )
 C A2UI.Agent.MacroBody [Public, HideBySig, SpecialName, RTSpecialName] (System.Object object [None], System.IntPtr method [None])
 C A2UI.Agent.MacroDefinition [Public, HideBySig, SpecialName, RTSpecialName] (System.String name [None], System.Collections.Generic.IEnumerable`1[T][A2UI.Agent.MacroParameter] parameters [None], A2UI.Agent.MacroBody body [None])
 C A2UI.Agent.MacroExpanderOptions [Public, HideBySig, SpecialName, RTSpecialName] ()
@@ -363,6 +365,22 @@ M A2UI.Agent.InferenceResponsePart.op_Equality [Public, Static, HideBySig, Speci
 M A2UI.Agent.InferenceResponsePart.op_Inequality [Public, Static, HideBySig, SpecialName] -> System.Boolean (A2UI.Agent.InferenceResponsePart? left [None], A2UI.Agent.InferenceResponsePart? right [None])
 M A2UI.Agent.InferenceResponsePart.set_Messages [Public, HideBySig, SpecialName] -> System.Void (System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]? value [None])
 M A2UI.Agent.InferenceResponsePart.set_Text [Public, HideBySig, SpecialName] -> System.Void (System.String? value [None])
+M A2UI.Agent.LegacyDirectJsonStream.Read [Public, HideBySig] -> A2UI.Core.A2uiDiagnostic? (System.String chunk [None], System.Collections.Generic.IReadOnlyList`1[T][A2UI.Agent.LegacyStreamPart]& parts [Out], System.Boolean final [Optional, HasDefault] = False, System.Threading.CancellationToken cancellationToken [Optional, HasDefault] = )
+M A2UI.Agent.LegacyDirectJsonStream.get_InBlock [Public, HideBySig, SpecialName] -> System.Boolean ()
+M A2UI.Agent.LegacyStreamPart.<Clone>$ [Public, HideBySig] -> A2UI.Agent.LegacyStreamPart ()
+M A2UI.Agent.LegacyStreamPart.Deconstruct [Public, HideBySig] -> System.Void (System.String?& Text [Out], System.Collections.Generic.IReadOnlyList`1[T][System.Text.Json.JsonElement]?& Messages [Out], A2UI.Core.A2uiDiagnostic?& Error [Out])
+M A2UI.Agent.LegacyStreamPart.Equals [Public, Final, Virtual, HideBySig, VtableLayoutMask] -> System.Boolean (A2UI.Agent.LegacyStreamPart? other [None])
+M A2UI.Agent.LegacyStreamPart.Equals [Public, Virtual, HideBySig] -> System.Boolean (System.Object? obj [None])
+M A2UI.Agent.LegacyStreamPart.GetHashCode [Public, Virtual, HideBySig] -> System.Int32 ()
+M A2UI.Agent.LegacyStreamPart.ToString [Public, Virtual, HideBySig] -> System.String ()
+M A2UI.Agent.LegacyStreamPart.get_Error [Public, HideBySig, SpecialName] -> A2UI.Core.A2uiDiagnostic? ()
+M A2UI.Agent.LegacyStreamPart.get_Messages [Public, HideBySig, SpecialName] -> System.Collections.Generic.IReadOnlyList`1[T][System.Text.Json.JsonElement]? ()
+M A2UI.Agent.LegacyStreamPart.get_Text [Public, HideBySig, SpecialName] -> System.String? ()
+M A2UI.Agent.LegacyStreamPart.op_Equality [Public, Static, HideBySig, SpecialName] -> System.Boolean (A2UI.Agent.LegacyStreamPart? left [None], A2UI.Agent.LegacyStreamPart? right [None])
+M A2UI.Agent.LegacyStreamPart.op_Inequality [Public, Static, HideBySig, SpecialName] -> System.Boolean (A2UI.Agent.LegacyStreamPart? left [None], A2UI.Agent.LegacyStreamPart? right [None])
+M A2UI.Agent.LegacyStreamPart.set_Error [Public, HideBySig, SpecialName] -> System.Void (A2UI.Core.A2uiDiagnostic? value [None])
+M A2UI.Agent.LegacyStreamPart.set_Messages [Public, HideBySig, SpecialName] -> System.Void (System.Collections.Generic.IReadOnlyList`1[T][System.Text.Json.JsonElement]? value [None])
+M A2UI.Agent.LegacyStreamPart.set_Text [Public, HideBySig, SpecialName] -> System.Void (System.String? value [None])
 M A2UI.Agent.MacroBody.BeginInvoke [Public, Virtual, HideBySig, VtableLayoutMask] -> System.IAsyncResult (A2UI.Agent.MacroInvocation invocation [None], System.AsyncCallback callback [None], System.Object object [None])
 M A2UI.Agent.MacroBody.EndInvoke [Public, Virtual, HideBySig, VtableLayoutMask] -> A2UI.Agent.MacroResult (System.IAsyncResult result [None])
 M A2UI.Agent.MacroBody.Invoke [Public, Virtual, HideBySig, VtableLayoutMask] -> A2UI.Agent.MacroResult (A2UI.Agent.MacroInvocation invocation [None])
@@ -590,6 +608,10 @@ P A2UI.Agent.ExpressStream.InBlock : System.Boolean ()
 P A2UI.Agent.IAgentPrompt.Text : System.String ()
 P A2UI.Agent.InferenceResponsePart.Messages : System.Collections.Generic.IReadOnlyList`1[T][A2UI.Core.WireMessage]? () init
 P A2UI.Agent.InferenceResponsePart.Text : System.String? () init
+P A2UI.Agent.LegacyDirectJsonStream.InBlock : System.Boolean ()
+P A2UI.Agent.LegacyStreamPart.Error : A2UI.Core.A2uiDiagnostic? () init
+P A2UI.Agent.LegacyStreamPart.Messages : System.Collections.Generic.IReadOnlyList`1[T][System.Text.Json.JsonElement]? () init
+P A2UI.Agent.LegacyStreamPart.Text : System.String? () init
 P A2UI.Agent.MacroDefinition.Body : A2UI.Agent.MacroBody ()
 P A2UI.Agent.MacroDefinition.CatalogId : System.String? () init
 P A2UI.Agent.MacroDefinition.Description : System.String? () init
@@ -674,6 +696,8 @@ T A2UI.Agent.FileCatalogProvider [Public, Abstract, Sealed, BeforeFieldInit] : S
 T A2UI.Agent.IAgentPrompt [Public, ClassSemanticsMask, Abstract, BeforeFieldInit] :  []
 T A2UI.Agent.InferenceFormatKind [Public, Sealed] : System.Enum [System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable]
 T A2UI.Agent.InferenceResponsePart [Public, Sealed, BeforeFieldInit] : System.Object [System.IEquatable`1[A2UI.Agent.InferenceResponsePart]]
+T A2UI.Agent.LegacyDirectJsonStream [Public, Sealed, BeforeFieldInit] : System.Object []
+T A2UI.Agent.LegacyStreamPart [Public, Sealed, BeforeFieldInit] : System.Object [System.IEquatable`1[A2UI.Agent.LegacyStreamPart]]
 T A2UI.Agent.MacroBody [Public, Sealed] : System.MulticastDelegate [System.ICloneable, System.Runtime.Serialization.ISerializable]
 T A2UI.Agent.MacroDefinition [Public, Sealed, BeforeFieldInit] : System.Object []
 T A2UI.Agent.MacroErrorMode [Public, Sealed] : System.Enum [System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable]

@@ -45,7 +45,10 @@ public static partial class DirectJson
     /// <param name="raw">A JSON object or array, optionally fenced.</param>
     /// <param name="payload">The owned JSON array on success.</param>
     /// <returns>A parse diagnostic on failure, or null on success.</returns>
-    public static A2uiDiagnostic? ParseV091Payload(string raw, out JsonElement payload)
+    public static A2uiDiagnostic? ParseV091Payload(string raw, out JsonElement payload) =>
+        ParseV091Payload(raw, out payload, normaliseApostrophes: true);
+
+    internal static A2uiDiagnostic? ParseV091Payload(string raw, out JsonElement payload, bool normaliseApostrophes)
     {
         ArgumentNullException.ThrowIfNull(raw);
         payload = default;
@@ -54,7 +57,7 @@ public static partial class DirectJson
             return new("ParseError", "", "A2UI JSON part is empty.");
         try
         {
-            using var document = ReadBlock(cleaned.Replace('’', (char)39));
+            using var document = ReadBlock(normaliseApostrophes ? cleaned.Replace('’', (char)39) : cleaned);
             var root = document.RootElement;
             if (root.ValueKind is not (JsonValueKind.Array or JsonValueKind.Object))
                 return new("ParseError", "", "Failed to parse an A2UI JSON object or array.");

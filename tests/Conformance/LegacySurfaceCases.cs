@@ -5,6 +5,7 @@ using A2UI.Core;
 internal static class LegacySurfaceCases
 {
     internal static bool Handles(string path, string id) =>
+        path == "conformance/core/message_processor_v1_0.yaml" && id == "test_v091_version_string_compatibility" ||
         path == "conformance/core/message_processor_v0_9.yaml" && id is
             "test_create_surface_basic" or "test_create_surface_send_data_model_enabled" or
             "test_create_surface_duplicate_error" or "test_create_surface_unknown_catalog_error" or
@@ -58,7 +59,10 @@ internal static class LegacySurfaceCases
 
     internal static void Run(JsonElement test, string assets)
     {
-        var catalogues = new Dictionary<string, LegacyCatalog>(StringComparer.Ordinal);
+        var catalogues = new Dictionary<string, LegacyCatalog>(StringComparer.Ordinal)
+        {
+            ["basic"] = LegacyCatalog.BasicV09
+        };
         if (test.TryGetProperty("catalogPaths", out var paths))
             foreach (var path in paths.EnumerateArray())
             {

@@ -37,6 +37,9 @@ public sealed class WireMessage
     internal static WireMessage FromValidatedArrayUpdate(string kind, string envelope) =>
         new(WireDirection.AgentToRenderer, kind, ProtocolSchemas.Parse(envelope));
 
+    internal static WireMessage FromLegacyEnvelope(JsonElement envelope) =>
+        new(WireDirection.AgentToRenderer, envelope.EnumerateObject().First(member => !member.NameEquals("version")).Name, envelope);
+
     /// <summary>The supported A2UI wire protocol version.</summary>
     public const string Version = "1.0";
 

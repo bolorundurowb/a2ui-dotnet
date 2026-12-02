@@ -11,11 +11,12 @@ namespace A2UI.Agent;
 public sealed record StreamPart(string? Text = null, IReadOnlyList<WireMessage>? Messages = null, A2uiDiagnostic? Error = null);
 
 /// <summary>Incrementally processes a single Direct JSON response. Callers serialize reads and delivery.</summary>
-public sealed class DirectJsonStream
+public sealed partial class DirectJsonStream
 {
     private const string Open = "<a2ui-json>";
     private const string Close = "</a2ui-json>";
-    private readonly RendererState _state;
+    private readonly RendererState _state = null!;
+    private readonly LegacySurfaceState? _legacy;
     private readonly HashSet<string> _keys;
     private readonly bool _wrapped;
     private readonly bool _recover;
@@ -147,7 +148,7 @@ public sealed class DirectJsonStream
                 _tail = "";
                 goto Scan;
             }
-            if (final && _wrapped)
+            if (final && _wrapped && _legacy is null)
             {
                 _completed = true;
                 InBlock = false;
@@ -171,7 +172,7 @@ public sealed class DirectJsonStream
             if (next < 0 && (!final || suffix.Length != 0))
                 return false;
             if (!_skipping && (blockEnded
-                ? DirectJson.Decode(body, out _)?.Code != "ParseError"
+                ? (_legacy is null ? DirectJson.Decode(body, out _) : DecodeLegacy(body, new List<WireMessage>()))?.Code != "ParseError"
                 : !HasInvalidJson(DirectJson.Clean(body), out _)))
                 return false;
 
@@ -201,6 +202,8 @@ public sealed class DirectJsonStream
         A2uiDiagnostic? Flush(bool closed)
         {
             if (_skipping) return null;
+            if (_legacy is not null)
+                return FlushLegacy(closed, output, Reject);
             if (_componentPreview is not null && ReadComponents(closed))
                 return null;
             if (_dataPreview is not null && ReadData(closed))
@@ -357,8 +360,10 @@ public sealed class DirectJsonStream
         _possibleClose = -1;
     }
 
-    private static A2uiDiagnostic? DecodeAll(string raw, List<WireMessage> result)
+    private A2uiDiagnostic? DecodeAll(string raw, List<WireMessage> result)
     {
+        if (_legacy is not null)
+            return DecodeLegacy(raw, result);
         var error = DirectJson.Decode(raw, out var messages);
         result.AddRange(messages);
         return error;
@@ -449,7 +454,7 @@ public sealed class DirectJsonStream
         }
         if (!heal || valueStart < 0) return null;
         var end = raw.Length;
-        if (componentStart >= 0)
+        if (componentStart >= 0 && _legacy is null)
         {
             end = componentStart;
             while (braces.Peek().Start >= componentStart) braces.Pop();
@@ -460,17 +465,31 @@ public sealed class DirectJsonStream
         {
             var partial = raw[(stringStart + 1)..];
             var prefix = raw[..stringStart].TrimEnd();
-            if (escaped || !prefix.EndsWith(':') || key is null || !_keys.Contains(key) ||
+            if (escaped && _legacy is null || !prefix.EndsWith(':') || key is null || !_keys.Contains(key) ||
                 partial.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
                 partial.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
                 partial.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return null;
+            if (_legacy is not null)
+                slice = HealLegacyString(raw[valueStart..(stringStart + 1)], partial);
             slice += '"';
         }
+        else if (_legacy is not null && slice.Length > 0 && (char.IsAsciiDigit(slice[^1]) || slice[^1] is '-' or '+' or '.'))
+            return null;
         var healed = slice + string.Concat(braces.TakeWhile(b => b.Start >= valueStart).Select(b => b.Token == '[' ? ']' : '}'));
-        if (DirectJson.Decode(healed, out var preview) is not null || preview.Count != 1) return null;
-        var message = preview[0];
+        WireMessage message;
+        if (_legacy is null)
+        {
+            if (DirectJson.Decode(healed, out var preview) is not null || preview.Count != 1) return null;
+            message = preview[0];
+        }
+        else
+        {
+            var preview = new List<WireMessage>();
+            if (DecodeLegacy(healed, preview) is not null || preview.Count != 1) return null;
+            message = preview[0];
+        }
         if (message.Kind == "updateDataModel" || message.Kind == "updateComponents" &&
-            message.Payload.GetProperty("components").GetArrayLength() > 0 && (componentStart >= 0 ||
+            message.Payload.GetProperty("components").GetArrayLength() > 0 && (_legacy is not null || componentStart >= 0 ||
                 !braces.Any(b => b.Token == '{' && b.Key == "components")))
             result.Add(message);
         return null;
