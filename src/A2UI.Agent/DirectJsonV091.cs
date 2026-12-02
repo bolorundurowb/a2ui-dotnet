@@ -10,6 +10,12 @@ public static partial class DirectJson
     /// <param name="raw">One unwrapped envelope or an ordered JSON array of envelopes.</param>
     /// <param name="messages">Owned, validated envelopes in input order. Each envelope retains its version spelling.</param>
     /// <returns>A diagnostic on failure, or null on success.</returns>
+    /// <remarks>
+    /// Accepts the <c>v0.9</c> and <c>v0.9.1</c> wire spellings. Validation covers the envelopes and
+    /// the Basic Catalogue identifier on surface creation. Use <see cref="LegacySurfaceState"/>
+    /// for stateful validation against a loaded catalogue.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="raw"/> is null.</exception>
     public static A2uiDiagnostic? CompileV091(string raw, out IReadOnlyList<JsonElement> messages)
     {
         ArgumentNullException.ThrowIfNull(raw);

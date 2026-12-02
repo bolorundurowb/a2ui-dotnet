@@ -8,16 +8,33 @@ Choose the package for your role. Use `A2UI.Core` to process A2UI messages and r
 | Send a deterministic turn and consume model chunks | `A2UI.Agent` | [Agent quickstart](agent.md) |
 | Call functions in both directions | `A2UI.Agent` | [Function RPC](rpc.md) |
 
-## Use the local packages
+## Install from NuGet
 
-Build a temporary package feed from a source checkout by running `./scripts/Test-SdkPackages.ps1` with the runtimes in the [contribution guide](../../CONTRIBUTING.md#build-and-verify). The feed is the `feed` directory under that run in `artifacts/package-smoke/`. The script restores and runs the C# examples above in separate clean consumers. You can also create your own console project and install either package from that feed.
+Create a console project with the .NET 8 targeting pack and runtime installed, then add the package for your example.
 
-```powershell
+```sh
 dotnet new console --framework net8.0
-dotnet add package A2UI.Core --version 1.0.0-preview.0 --source $feed
+dotnet add package A2UI.Core
 ```
 
-Set `$feed` to the absolute path to the directory described above. For the Agent and RPC examples, install `A2UI.Agent` instead of `A2UI.Core`. Use the version in [SDK build properties](../../src/Directory.Build.props) if it differs from the example. Copy one C# example into `Program.cs` and run `dotnet run`. The SDK package version is independent of the A2UI wire version.
+Use `A2UI.Agent` for the Agent and RPC examples. Copy the example into `Program.cs` and run `dotnet run`. [A2UI.Core on NuGet](https://www.nuget.org/packages/A2UI.Core/) · [A2UI.Agent on NuGet](https://www.nuget.org/packages/A2UI.Agent/)
+
+## Use the local packages
+
+From the repository root in PowerShell, pack both SDKs into a local feed. Then create a console project in a new directory outside the repository so it uses its own build settings.
+
+```powershell
+$feed = Join-Path (Get-Location).Path artifacts/local-packages
+$version = ([xml](Get-Content src/Directory.Build.props -Raw)).Project.PropertyGroup.PackageVersion
+dotnet pack src/A2UI.Core -c Release -o $feed
+dotnet pack src/A2UI.Agent -c Release -o $feed
+
+# Run from the new directory in the same PowerShell session.
+dotnet new console --framework net8.0
+dotnet add package A2UI.Core --version $version --source $feed
+```
+
+For the Agent and RPC examples, install `A2UI.Agent` in place of `A2UI.Core`. Copy one C# example into `Program.cs` and run `dotnet run` with a .NET 8 runtime installed. The SDK package version is independent of the A2UI wire version. The [package smoke script](../../CONTRIBUTING.md#build-and-verify) runs all three examples in clean package consumers.
 
 ## Host responsibilities
 

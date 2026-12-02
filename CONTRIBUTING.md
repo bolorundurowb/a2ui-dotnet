@@ -16,12 +16,11 @@ New SDK library dependencies must be MIT-licensed, including their transitive li
 
 ## Build and verify
 
-Use a .NET 11 SDK and the .NET 8 through 11 targeting packs and runtimes for the full smoke matrix. Run from the repository root in PowerShell.
+Build the solution from the repository root with the .NET 10 SDK or later and the .NET 8 targeting pack installed. For the full package smoke matrix, use the .NET 11 SDK, the .NET 8 through 11 targeting packs and runtimes, and PowerShell 7.
 
 ```powershell
 dotnet build A2UI.slnx -c Release
 ./scripts/Test-SdkPackages.ps1
-./scripts/Get-UpstreamBaseline.ps1
 ```
 
 The smoke script packs both SDKs in Release into a fresh local feed. It checks the NuGet metadata, licences and upstream notices, XML documentation, portable symbols, and Source Link mapping to the Git commit. It restores each package in a clean consumer for every runtime, checks the restored dependency graph, and publishes and runs each framework-dependent app. Agent consumers reference Agent alone and restore the matching Core package. The outputs are under `artifacts/package-smoke/`. The SDK projects use a fixed NuGet archive timestamp so clean rebuilds from the same commit and toolchain produce identical packages.
@@ -110,7 +109,7 @@ The [Core scaling verification workflow](.github/workflows/core-scaling.yml)
 runs the same commands on separate hosted runners. The script checks the two
 progressive Core cases and the explicit exclusion of the case that requires
 disabling topology validation. The report retains the Agent results, including
-the streaming failures tracked in [#73](https://github.com/bolorundurowb/a2ui-dotnet/issues/73).
+the Direct JSON streaming cases. See the [recorded streaming measurements](docs/compatibility.md#direct-json-streaming-performance).
 
 The Express peer check compares all 43 Basic Catalog examples with Python.
 It requires Python 3.10 or newer and uses the pinned peer SDK versions in
@@ -222,7 +221,7 @@ dotnet publish tests/DeploymentSmoke -c Release -r win-x64 -p:PublishAot=true -o
 
 ## Documentation website
 
-The Next.js site in `website/` reads the repository Markdown guides directly. Edit those guides to update the site. Use Node.js 24 and the pnpm version in `website/package.json`.
+The Next.js site in `website/` reads the repository Markdown guides directly. Edit those guides to update the site and the C# XML comments to update the DocFX reference. Document public SDK types, members, enum values and parameters. The SDK build treats missing public XML comments as errors. Use Node.js 24 and the pnpm version in `website/package.json`.
 
 ```sh
 cd website
@@ -230,7 +229,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-The dev server previews the guides. To build the complete GitHub Pages site, including the DocFX reference, run these commands from the repository root with the .NET 10 SDK and .NET 8 targeting packs installed.
+The dev server previews the guides. Run the following from the repository root after installing the website dependencies. The DocFX build needs the .NET 10 SDK and the .NET 8 targeting pack. The Next.js build fetches its fonts from Google Fonts.
 
 ```sh
 pnpm --dir website build

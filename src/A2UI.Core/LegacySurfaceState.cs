@@ -21,6 +21,7 @@ public sealed class LegacySurfaceState
     /// <summary>Creates a legacy state tracker for the supplied catalogue IDs.</summary>
     /// <param name="catalogues">Available catalogues keyed by the IDs accepted on the wire.</param>
     /// <param name="validateCatalogue">Whether to check merged components and themes against their catalogue schemas.</param>
+    /// <remarks>This overload allows incomplete component trees while updates arrive.</remarks>
     public LegacySurfaceState(IReadOnlyDictionary<string, LegacyCatalog> catalogues, bool validateCatalogue = true)
         : this(catalogues, validateCatalogue, validateGraph: false) { }
 

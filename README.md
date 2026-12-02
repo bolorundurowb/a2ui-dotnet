@@ -16,8 +16,8 @@ A2UI for .NET is a community SDK for building agents and integrating compatible 
 - [A2UI.Core README](src/A2UI.Core/README.md) explains how to read and validate messages, manage surface state, and resolve data bindings.
 - [A2UI.Agent README](src/A2UI.Agent/README.md) explains how to turn model output into validated UI updates and handle renderer replies. The Agent package includes Core as a dependency.
 
-Both packages target .NET 8. A2UI 1.0 is the default wire protocol. Agent also offers opt-in 0.9.1 Direct JSON batches for Basic Catalogue peers.
+Both packages target `net8.0`. A2UI 1.0 is the default wire protocol. Dedicated APIs cover legacy 0.9.1 wire messages and state, including Direct JSON batches for Basic Catalogue peers. See the [compatibility matrix](docs/compatibility.md#a2ui-091-compatibility) for verification and scope.
 
-[Read the documentation](https://bolorundurowb.github.io/a2ui-dotnet/) for quickstarts, samples, and compatibility details.
+[Install from NuGet](docs/usage/README.md#install-from-nuget), [read the documentation](https://bolorundurowb.github.io/a2ui-dotnet/) for quickstarts and samples, browse the [API reference](https://bolorundurowb.github.io/a2ui-dotnet/api/), or see the [contribution guide](CONTRIBUTING.md) for build and verification commands.
 
 [MIT Licence](LICENSE)
