@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <Description>Headless A2UI protocol and state engine for .NET.</Description>
+    <PackageReleaseNotes>Adds opt-in A2UI 0.9.1 support for headless renderers, including wire validation, legacy catalogue loading, binding resolution, surface state and node tracking. The legacy APIs accept both v0.9 and v0.9.1 wire version strings. A2UI 1.0 remains the default wire protocol.</PackageReleaseNotes>
     <PackageTags>a2ui;agent-to-user-interface;renderer;data-binding;dotnet</PackageTags>
   </PropertyGroup>
 

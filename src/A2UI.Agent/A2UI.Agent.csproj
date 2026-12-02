@@ -12,6 +12,7 @@
 
   <PropertyGroup>
     <Description>Provider-neutral A2UI Agent SDK for .NET.</Description>
+    <PackageReleaseNotes>Adds opt-in A2UI 0.9.1 support for Basic Catalogue peers, including Direct JSON batch compilation and streaming, Express compilation, macro expansion and builder APIs. Hosts can also validate incoming legacy renderer action and error messages. A2UI 1.0 remains the default wire protocol.</PackageReleaseNotes>
     <PackageTags>a2ui;agent-to-user-interface;ai-agent;llm;streaming;dotnet</PackageTags>
   </PropertyGroup>
 
