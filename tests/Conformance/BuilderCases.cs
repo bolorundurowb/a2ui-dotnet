@@ -9,14 +9,44 @@ internal static class BuilderCases
 {
     internal const string Path = "conformance/agent/builder/builder.yaml";
 
-    internal static void Run(JsonElement test, string assets)
+    internal static void Run(JsonElement test, string assets, bool legacy = false)
     {
-        var actual = new JsonArray(FluentBuilderAst.RunCase(test).Select(message => (JsonNode)message.DeepClone()).ToArray());
+        var actual = new JsonArray(FluentBuilderAst.RunCase(test, legacy).Select(message => (JsonNode)message.DeepClone()).ToArray());
         var goldenPath = System.IO.Path.Combine(assets, "conformance", "agent", "builder", "golden",
             test.GetProperty("golden").GetString()!);
         var expected = JsonNode.Parse(File.ReadAllText(goldenPath))!.AsArray();
         Require(Same(actual, expected), "Builder output differs from the golden document.");
-        Validate(actual, test);
+        if (legacy)
+            ValidateLegacy(actual, test);
+        else
+            Validate(actual, test);
+    }
+
+    private static void ValidateLegacy(JsonArray messages, JsonElement test)
+    {
+        var catalogue = LegacyCatalog.BasicV09;
+        var catalogueId = catalogue.Definition.GetProperty("catalogId").GetString()!;
+        var settings = test.TryGetProperty("validation", out var validation) ? validation : default;
+        var relaxed = Flag(settings, "allow_missing_root") || Flag(settings, "allow_orphan_components") ||
+            Flag(settings, "allow_dangling_references");
+        var state = new LegacySurfaceState(new Dictionary<string, LegacyCatalog> { [catalogueId] = catalogue },
+            validateCatalogue: true, validateGraph: !relaxed);
+        var surface = test.GetProperty("surface_id").GetString()!;
+        if (messages[0]?["createSurface"] is null)
+        {
+            var create = new JsonObject
+            {
+                ["version"] = "v0.9",
+                ["createSurface"] = new JsonObject { ["surfaceId"] = surface, ["catalogId"] = catalogueId }
+            };
+            var error = state.Apply(Encoding.UTF8.GetBytes(create.ToJsonString()), out _);
+            Require(error is null, error?.ToString() ?? "");
+        }
+        foreach (var message in messages)
+        {
+            var error = state.Apply(Encoding.UTF8.GetBytes(message!.ToJsonString()), out _);
+            Require(error is null, error?.ToString() ?? "");
+        }
     }
 
     private static void Validate(JsonArray messages, JsonElement test)

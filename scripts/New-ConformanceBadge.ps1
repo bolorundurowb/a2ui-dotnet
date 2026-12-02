@@ -96,9 +96,10 @@ $messageWidth = 12 + 7 * $message.Length
 $width = $labelWidth + $messageWidth
 $messageCenter = $labelWidth + [int]($messageWidth / 2)
 $labelCenter = [int]($labelWidth / 2)
+$pendingTitle = if ($pending -gt 0) { ", $pending pending" } else { "" }
 @"
 <svg xmlns="http://www.w3.org/2000/svg" width="$width" height="20" role="img" aria-labelledby="title">
-  <title id="title">$label $message, $excluded excluded</title>
+  <title id="title">$label $message, $excluded excluded$pendingTitle</title>
   <rect width="$width" height="20" rx="3" fill="$color"/>
   <path d="M3 0H$labelWidth V20H3a3 3 0 0 1-3-3V3a3 3 0 0 1 3-3Z" fill="#444"/>
   <g fill="#fff" font-family="Verdana, sans-serif" font-size="11" text-anchor="middle">

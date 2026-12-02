@@ -94,3 +94,13 @@ Express is the default for fixed and negotiated requests. Send `request.Prompt.T
 For a complete response, call `request.ParseResponse` with a mirror from `request.CreateSession()` and commit and acknowledge the returned turn as above. For incremental output, use `new ExpressStream(mirror)` and deliver the parts in order before reading another chunk. Pass `progressiveKeys: []` to emit only completed values. With progressive text enabled, a later explicit component ID can leave a provisional value on the renderer even after the Agent mirror replaces it. Supply the ID before the partial text to avoid that difference.
 
 See the [compatibility matrix](../compatibility.md#required-stable-coverage) for Direct JSON, Express batch, Express streaming and macros.
+
+## Connect to a 0.9.1 renderer
+
+A2UI 1.0 remains the default for `RequestProcessor` and the stable release target. To connect to a 0.9.1 peer, call `DirectJson.CompileV091(raw, out var messages)` with one unwrapped Direct JSON envelope or an ordered array. On success, send each JSON envelope in order over your app's transport. Use the wire spelling your peer expects in `raw`. The compiler preserves both `v0.9` and `v0.9.1`.
+
+When the renderer returns an action or error, pass the complete UTF-8 envelope to `DirectJson.ParseV091RendererMessage(utf8, out var message)`. Both methods return a diagnostic on failure and `null` on success. The host handles delivery, dispatch and session state.
+
+For framed model output, `DirectJson.ParseV091Response` returns conversational text and raw JSON arrays. Pass each payload to `CompileV091` to validate its messages before delivery. Read legacy request metadata with `CatalogNegotiation.TryReadV091Capabilities`. Both legacy wire spellings use the `v0.9` entry under `a2uiClientCapabilities`. Pass the entry to `CatalogNegotiation.TrySelectV091Catalog` to choose a registered catalogue in peer preference order and optionally merge inline definitions.
+
+Batch validation covers the pinned Basic Catalogue. Streaming, custom catalogue validation and stateful validation remain pending. [Headless round-trip example](../../tests/Interop/README.md#a2ui-091-agent-replay)

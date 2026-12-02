@@ -987,10 +987,10 @@ internal static class CoreCases
         return document.RootElement.Clone();
     }
 
-    private static bool Equal(JsonElement left, JsonElement right) =>
+    internal static bool Equal(JsonElement left, JsonElement right) =>
         JsonNode.DeepEquals(JsonNode.Parse(left.GetRawText()), JsonNode.Parse(right.GetRawText()));
 
-    private static void Require(bool condition, string message)
+    internal static void Require(bool condition, string message)
     {
         if (!condition)
             throw new InvalidDataException(message);

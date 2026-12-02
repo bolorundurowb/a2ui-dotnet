@@ -151,7 +151,7 @@ public sealed class CatalogRegistry
         return TryRegister(System.Text.Encoding.UTF8.GetBytes(derived.ToJsonString()), out diagnostic);
     }
 
-    private static bool SelectEntries(JsonObject definition, string group, IEnumerable<CatalogEntry>? entries,
+    internal static bool SelectEntries(JsonObject definition, string group, IEnumerable<CatalogEntry>? entries,
         out A2uiDiagnostic? diagnostic, bool ignoreMissing = false)
     {
         diagnostic = null;

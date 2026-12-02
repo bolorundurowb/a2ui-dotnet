@@ -25,8 +25,12 @@ internal sealed class ExpressCompiler
     private readonly List<CatalogHelper> _helperList = [];
     private readonly Dictionary<string, CatalogHelper> _helpers = new(StringComparer.Ordinal);
 
-    internal ExpressCompiler(IEnumerable<(string Id, JsonElement Definition)> catalogs)
+    private readonly string _version;
+    private bool IsLegacy => _version != WireMessage.Version;
+
+    internal ExpressCompiler(IEnumerable<(string Id, JsonElement Definition)> catalogs, string version = WireMessage.Version)
     {
+        _version = version;
         foreach (var (id, definition) in catalogs)
         {
             var helper = new CatalogHelper(id, definition);
@@ -94,8 +98,8 @@ internal sealed class ExpressCompiler
         _helperList.FirstOrDefault(helper => helper.Components.ContainsKey(name))?
             .GetComponentProperties(name).ElementAtOrDefault(position);
 
-    private static PlainMap Message(string operation, PlainMap body) =>
-        new() { ["version"] = WireMessage.Version, [operation] = body };
+    private PlainMap Message(string operation, PlainMap body) =>
+        new() { ["version"] = _version, [operation] = body };
 
     private static ExpressException Invalid(string message) => ExpressException.Validation(message);
 
@@ -155,13 +159,13 @@ internal sealed class ExpressCompiler
         return schema is { Count: > 0 } ? new ValueSlot(schema, slot.Helper) : null;
     }
 
-    private static string ComponentId(string variableName, CallNode? node)
+    private string ComponentId(string variableName, CallNode? node)
     {
         if (node is null || !node.Kwargs.TryGetValue(IdKey, out var explicitId))
             return variableName;
         if (explicitId is not string id || id.Length == 0)
             throw Invalid($"Component id must be a non-empty string, got: {Describe(explicitId)}");
-        if (!UnicodeIdentifiers.IsIdentifier(id))
+        if (!IsLegacy && !UnicodeIdentifiers.IsIdentifier(id))
             throw Invalid($"Component id '{id}' is not a valid UAX #31 identifier.");
         return id;
     }
@@ -662,6 +666,8 @@ internal sealed class ExpressCompiler
         }
 
         var create = new PlainMap { ["surfaceId"] = surfaceId };
+        if (IsLegacy && scope.Extensions is not null)
+            throw Invalid("Surface extensions require A2UI 1.0.");
         if (_helperList.Count == 1)
             create["catalogId"] = _helperList[0].CatalogId;
         if (scope.SendDataModel is { } send)
@@ -670,6 +676,18 @@ internal sealed class ExpressCompiler
         {
             var compiledExtensions = CompileExtensions(scope.Extensions, scope.RawSymbols, "surface()", context);
             create["metadata"] = new PlainMap { ["extensions"] = compiledExtensions };
+        }
+
+        if (IsLegacy)
+        {
+            var legacy = new List<PlainMap>
+            {
+                Message("createSurface", create),
+                Message("updateComponents", new PlainMap { ["surfaceId"] = surfaceId, ["components"] = components.Cast<object?>().ToList() })
+            };
+            if (dataModel.Count != 0)
+                legacy.Add(Message("updateDataModel", new PlainMap { ["surfaceId"] = surfaceId, ["value"] = dataModel }));
+            return legacy;
         }
 
         create["components"] = components.Cast<object?>().ToList();
@@ -764,6 +782,8 @@ internal sealed class ExpressCompiler
         }
 
         var symbols = unit.Scope?.RawSymbols ?? new PlainMap();
+        if (IsLegacy)
+            throw Invalid("Standalone renderer calls require A2UI 1.0.");
         if (CompileValue(node, symbols, context) is not PlainMap { } compiled || !compiled.ContainsKey("@call"))
             throw Invalid("Standalone statement did not compile to a valid function call.");
 
@@ -799,6 +819,8 @@ internal sealed class ExpressCompiler
         }
 
         var catalogId = kwargs.Get("catalogId");
+        if (IsLegacy && kwargs.ContainsKey("catalogId"))
+            throw Invalid("A per-item catalogId requires A2UI 1.0.");
         kwargs.Remove("catalogId");
         // A variable holding a function call, an Event or a template is inlined wherever it is named rather
         // than emitted as a component. Events and templates belong to no catalog, so one that names a
@@ -821,6 +843,8 @@ internal sealed class ExpressCompiler
         if (rawExtensions is not null)
         {
             var compiledExtensions = CompileExtensions(rawExtensions, symbols, $"Component '{name}'", context);
+            if (IsLegacy)
+                throw Invalid("Component extensions require A2UI 1.0.");
             component["@metadata"] = new PlainMap { ["extensions"] = compiledExtensions };
         }
 
@@ -992,7 +1016,7 @@ internal sealed class ExpressCompiler
             }
 
             if (compiledChecks.Count > 0)
-                component["@checks"] = compiledChecks;
+                component[IsLegacy ? "checks" : "@checks"] = compiledChecks;
         }
 
         context.ActiveValuePath = null;
@@ -1078,7 +1102,7 @@ internal sealed class ExpressCompiler
             compiledArguments[parameter] = CompileValue(argument, symbols, context, isAction);
         }
 
-        var condition = new PlainMap { ["@call"] = checkName };
+        var condition = new PlainMap { [IsLegacy ? "call" : "@call"] = checkName };
         if (writeCatalogId is not null)
             condition["catalogId"] = writeCatalogId;
         condition["args"] = compiledArguments;
@@ -1106,6 +1130,8 @@ internal sealed class ExpressCompiler
         var eventBody = new PlainMap { ["name"] = name };
         if (kwargs.ContainsKey("userMessage"))
         {
+            if (IsLegacy)
+                throw Invalid("Event userMessage requires A2UI 1.0.");
             // userMessage is a DynamicString: a string, a data binding or a function call.
             var userMessage = CompileValue(kwargs.Get("userMessage"), symbols, context);
             var isBindingOrCall = userMessage is PlainMap map && (map.ContainsKey("@path") || map.ContainsKey("@call"));
@@ -1153,7 +1179,7 @@ internal sealed class ExpressCompiler
         switch (value)
         {
             case PathNode path:
-                return new PlainMap { ["@path"] = path.Path };
+                return new PlainMap { [IsLegacy ? "path" : "@path"] = path.Path };
             case VariableNode variable:
                 return CompileVariable(variable, symbols, context, isAction, allowComponentReference, allowListComponentReferences, slot);
             case CheckNode check:
@@ -1234,7 +1260,7 @@ internal sealed class ExpressCompiler
             if (arguments.Count < 2)
                 throw ExpressException.Parse("_template helper requires exactly 2 arguments: path and templateComponent.");
             var pathValue = CompileValue(arguments[0], symbols, context, isAction);
-            var templatePath = BindingPath(pathValue, "@path")
+            var templatePath = BindingPath(pathValue, IsLegacy ? "path" : "@path")
                 ?? throw ExpressException.Parse($"The first argument to _template must be a dynamic data binding path (prefixed by $), got: {Describe(arguments[0])}");
             var componentId = CompileValue(arguments[1], symbols, context, isAction, allowComponentReference: true);
             // A child list template keeps the plain path key.
@@ -1247,6 +1273,8 @@ internal sealed class ExpressCompiler
             return CompileSystemCall(name, arguments, kwargs, symbols, context, isAction);
 
         var catalogId = kwargs.Get("catalogId");
+        if (IsLegacy && kwargs.ContainsKey("catalogId"))
+            throw Invalid("A per-item catalogId requires A2UI 1.0.");
         kwargs.Remove("catalogId");
         if (DefinesComponent(name, catalogId))
         {
@@ -1296,7 +1324,7 @@ internal sealed class ExpressCompiler
 
         var (helper, writeCatalogId) = Resolve("function", name, catalogId, $"Call '{name}'", "function");
         var compiledArguments = CompileCallArguments(helper, name, arguments, kwargs, symbols, context, isAction);
-        var expression = new PlainMap { ["@call"] = name };
+        var expression = new PlainMap { [IsLegacy ? "call" : "@call"] = name };
         if (writeCatalogId is not null)
             expression["catalogId"] = writeCatalogId;
         expression["args"] = compiledArguments;
@@ -1307,7 +1335,7 @@ internal sealed class ExpressCompiler
     {
         var helper = SystemFunctionHelper(name, kwargs);
         var compiledArguments = CompileCallArguments(helper, name, arguments, kwargs, symbols, context, isAction);
-        var expression = new PlainMap { ["@call"] = name };
+        var expression = new PlainMap { [IsLegacy ? "call" : "@call"] = name };
         if (compiledArguments.Count > 0)
             expression["args"] = compiledArguments;
         return isAction ? new PlainMap { ["functionCall"] = expression } : expression;
@@ -1316,6 +1344,8 @@ internal sealed class ExpressCompiler
     /// <summary>Checks a system function call and returns the helper that reads it.</summary>
     private CatalogHelper SystemFunctionHelper(string name, PlainMap kwargs)
     {
+        if (IsLegacy)
+            throw Invalid($"Unknown system function '{name}' in A2UI {_version}.");
         if (!CatalogHelper.IsSystemFunction(name))
         {
             var known = CatalogHelper.SystemFunctionNames;

@@ -28,6 +28,11 @@
       "checksum": "4dc0ac0d232a9db4b380d18ac234c7dd7b5f523a"
     },
     {
+      "path": "specification/v0_9_1",
+      "type": "tree",
+      "checksum": "0e32a9e6a27b6910618d2ddafefe5c7633734c2d"
+    },
+    {
       "path": "specification/v1_0",
       "type": "tree",
       "checksum": "a9318ade96234a6018f7ccc7aee650984bbf8201"
@@ -81,6 +86,21 @@
       "path": "python/a2ui_agent/pyproject.toml",
       "type": "blob",
       "checksum": "639677673e2161e3612ee2af9c22ee96eda0cdee"
+    },
+    {
+      "path": "specification/v0_9",
+      "type": "tree",
+      "checksum": "a4ac4082610962eda062b14458725d15aa2221cc"
+    },
+    {
+      "path": "catalogs/vegachart/v0_9",
+      "type": "tree",
+      "checksum": "1c531582b0b5810b5d726ef035a56985880841c3"
+    },
+    {
+      "path": "catalogs/mcp/catalog.json",
+      "type": "blob",
+      "checksum": "336573651cdf57ec1844821c1998d0ee17e90d06"
     }
   ],
   "modules": [

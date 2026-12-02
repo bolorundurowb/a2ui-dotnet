@@ -41,7 +41,7 @@ public sealed record GraphValidationOptions
         };
 }
 
-internal static class ComponentGraph
+internal static partial class ComponentGraph
 {
     internal static A2uiDiagnostic? Validate(SurfaceSnapshot snapshot, CatalogRegistry catalogs,
         GraphValidationOptions options, string path, Dictionary<string, string> updatePaths,
@@ -272,14 +272,15 @@ internal static class ComponentGraph
         allowed.EnumerateArray().Any(value => value.ValueEquals(type));
 
     private static void Collect(JsonElement value, JsonElement schema, JsonElement document,
-        string path, List<Edge> edges, int depth, CatalogRegistry catalogs, string? surfaceCatalogId)
+        string path, List<Edge> edges, int depth, CatalogRegistry? catalogs, string? surfaceCatalogId, LegacyCatalog? legacy = null)
     {
         if (depth > 64 || !WireJson.IsObject(schema))
             return;
         if (schema.TryGetProperty("$ref", out var reference))
         {
             var parts = reference.GetString()!.Split('#', 2);
-            if (parts.Length == 2 && ProtocolSchemas.IsCommonTypes(parts[0]))
+            if (parts.Length == 2 && (ProtocolSchemas.IsCommonTypes(parts[0]) ||
+                legacy is not null && LegacyCatalog.IsCommonReference(parts[0], parts[1])))
             {
                 switch (parts[1])
                 {
@@ -297,32 +298,34 @@ internal static class ComponentGraph
                         break;
                     case "/$defs/ChildList" when value.ValueKind == JsonValueKind.Object &&
                         value.TryGetProperty("componentId", out var id) && id.ValueKind == JsonValueKind.String:
-                        edges.Add(new(id.GetString()!, WireJson.Path(path, "componentId"), value.GetProperty("path").GetString()));
+                        if (value.TryGetProperty("path", out var templatePath) && templatePath.ValueKind == JsonValueKind.String)
+                            edges.Add(new(id.GetString()!, WireJson.Path(path, "componentId"), templatePath.GetString()));
                         break;
                 }
             }
             else if (parts.Length == 2 && SchemaValidator.TryResolvePointer(document, parts[1], out var target))
-                Collect(value, target, document, path, edges, depth + 1, catalogs, surfaceCatalogId);
+                Collect(value, target, document, path, edges, depth + 1, catalogs, surfaceCatalogId, legacy);
         }
 
         if (WireJson.IsObject(value) && schema.TryGetProperty("properties", out var properties))
             foreach (var property in value.EnumerateObject())
                 if (properties.TryGetProperty(property.Name, out var propertySchema))
                     Collect(property.Value, propertySchema, document, WireJson.Path(path, property.Name), edges,
-                        depth + 1, catalogs, surfaceCatalogId);
+                        depth + 1, catalogs, surfaceCatalogId, legacy);
 
         if (value.ValueKind == JsonValueKind.Array && schema.TryGetProperty("items", out var items))
         {
             var index = 0;
             foreach (var item in value.EnumerateArray())
                 Collect(item, items, document, WireJson.Path(path, (index++).ToString(CultureInfo.InvariantCulture)),
-                    edges, depth + 1, catalogs, surfaceCatalogId);
+                    edges, depth + 1, catalogs, surfaceCatalogId, legacy);
         }
         foreach (var combiner in new[] { "allOf", "anyOf", "oneOf" })
             if (schema.TryGetProperty(combiner, out var branches))
                 foreach (var branch in branches.EnumerateArray())
-                    if (combiner == "allOf" || catalogs.MatchesComponentBranch(value, branch, document, surfaceCatalogId))
-                        Collect(value, branch, document, path, edges, depth + 1, catalogs, surfaceCatalogId);
+                    if (combiner == "allOf" || (legacy?.MatchesBranch(value, branch) ??
+                        catalogs!.MatchesComponentBranch(value, branch, document, surfaceCatalogId)))
+                        Collect(value, branch, document, path, edges, depth + 1, catalogs, surfaceCatalogId, legacy);
     }
 
     internal sealed record Node(string Type, JsonElement Schema, List<Edge> Edges, string Path, string? IndexCallPath);

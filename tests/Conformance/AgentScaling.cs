@@ -5,6 +5,70 @@ using A2UI.Core;
 
 internal static class AgentScaling
 {
+    internal static string RunLegacy(JsonElement test, string assets)
+    {
+        var args = test.GetProperty("args");
+        var path = Path.Combine(assets, "conformance", args.GetProperty("catalog").GetString()!);
+        if (!LegacyCatalog.TryLoad(File.ReadAllBytes(path), out var catalogue, out var load))
+            throw new InvalidDataException(load?.ToString());
+        var id = catalogue!.Definition.GetProperty("catalogId").GetString()!;
+        var catalogs = new Dictionary<string, LegacyCatalog> { [id] = catalogue };
+        var keys = args.GetProperty("progressive_keys").EnumerateArray().Select(key => key.GetString()!).ToArray();
+        var chunkSize = test.GetProperty("chunk_size").GetInt32();
+        var sizes = test.GetProperty("sizes");
+        var first = Prepare(sizes[0].GetInt32());
+        var second = Prepare(sizes[1].GetInt32());
+        Measure(first);
+        Measure(second);
+        var smaller = new double[5];
+        var larger = new double[5];
+        for (var i = 0; i < smaller.Length; i++)
+        {
+            smaller[i] = Measure(first);
+            larger[i] = Measure(second);
+        }
+        Array.Sort(smaller);
+        Array.Sort(larger);
+        var ratio = larger[2] / smaller[2];
+        var limit = test.GetProperty("max_ratio").GetDouble();
+        var summary = $"Medians {smaller[2]:F2} and {larger[2]:F2} ms, ratio {ratio:F2}, limit {limit}.";
+        if (ratio > limit)
+            throw new InvalidDataException(summary);
+        return summary;
+
+        (string[] Chunks, byte[] Create) Prepare(int count)
+        {
+            var messages = CoreScaling.Expand(test.GetProperty("payload"), count);
+            var surface = messages[0].GetProperty("updateComponents").GetProperty("surfaceId").GetString()!;
+            var create = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                version = messages[0].GetProperty("version").GetString(),
+                createSurface = new { surfaceId = surface, catalogId = id }
+            });
+            var response = "<a2ui-json>" + messages.GetRawText() + "</a2ui-json>";
+            return (Enumerable.Range(0, (response.Length + chunkSize - 1) / chunkSize)
+                .Select(i => response.Substring(i * chunkSize, Math.Min(chunkSize, response.Length - i * chunkSize))).ToArray(), create);
+        }
+
+        double Measure((string[] Chunks, byte[] Create) fixture)
+        {
+            var start = Stopwatch.GetTimestamp();
+            var state = new LegacySurfaceState(catalogs);
+            if (state.Apply(fixture.Create, out _) is { } creation)
+                throw new InvalidDataException(creation.ToString());
+            var parser = new LegacyDirectJsonStream(state, keys);
+            for (var i = 0; i < fixture.Chunks.Length - 1; i++)
+                if (parser.Read(fixture.Chunks[i], out _) is { } error)
+                    throw new InvalidDataException(error.ToString());
+            var close = parser.Read(fixture.Chunks[^1], out _);
+            // The upstream harness allows the final tree check to reject a surface
+            // whose root existed before the measured response.
+            if (close is not { Code: "ValidationError", Message: "Missing root component." })
+                throw new InvalidDataException($"Expected only the final missing-root diagnostic, got {close}.");
+            return Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        }
+    }
+
     internal static string Run(JsonElement test, string assets)
     {
         var registry = new CatalogRegistry(false);

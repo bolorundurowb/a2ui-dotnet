@@ -5,7 +5,7 @@ using A2UI.Core;
 namespace A2UI.Agent;
 
 /// <summary>Selects the catalogs available to an A2UI 1.0 request.</summary>
-public static class CatalogNegotiation
+public static partial class CatalogNegotiation
 {
     /// <summary>Reads A2UI 1.0 renderer capabilities from request metadata.</summary>
     /// <param name="metadata">The host's metadata object, which may be null or undefined.</param>

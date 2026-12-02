@@ -55,7 +55,14 @@ public sealed partial class MacroExpander
 
             if (!changed)
                 return message;
-            return WireMessage.TryDecode(Encoding.UTF8.GetBytes(envelope.ToJsonString()), WireDirection.AgentToRenderer,
+            var bytes = Encoding.UTF8.GetBytes(envelope.ToJsonString());
+            if (_owner.IsLegacy)
+            {
+                if (LegacyWire.ReadAgentMessage(bytes, out var legacy) is { } diagnostic)
+                    throw MacroFailure.Fatal("ValidationError", diagnostic.Path, $"Expanded message is invalid: {diagnostic.Message}");
+                return WireMessage.FromLegacyEnvelope(legacy);
+            }
+            return WireMessage.TryDecode(bytes, WireDirection.AgentToRenderer,
                 out var result, out var problem)
                 ? result!
                 : throw MacroFailure.Fatal("ValidationError", problem!.Path, $"Expanded message is invalid: {problem.Message}");
@@ -80,7 +87,7 @@ public sealed partial class MacroExpander
             var effective = declared;
             if (declared == DefaultCatalogId)
             {
-                var registered = _owner._catalogs.CatalogIds;
+                var registered = _owner.CatalogIds;
                 if (registered.Count == 0)
                     throw MacroFailure.Fatal("CatalogError", "/createSurface/catalogId",
                         "No base catalog is registered for a surface that uses the default macro catalog.");
@@ -153,7 +160,7 @@ public sealed partial class MacroExpander
             if (depth > _owner._options.MaxDepth)
                 throw MacroFailure.Fatal("RecursionError", path,
                     $"Macro expansion is deeper than {_owner._options.MaxDepth}. Check for a macro that expands to itself.");
-            var arguments = MacroCoercion.Coerce(macro, call, path);
+            var arguments = MacroCoercion.Coerce(macro, call, path, _owner.IsLegacy);
             var result = macro.Body(new MacroInvocation(macro.Name, id, arguments));
             if (result.Root is null)
                 throw MacroFailure.Argument(path, result.Error!);
@@ -164,7 +171,7 @@ public sealed partial class MacroExpander
         {
             var name = node["component"] is JsonValue value && value.TryGetValue<string>(out var text) && text.Length > 0
                 ? text : throw MacroFailure.Argument(scope.Path, "Macro template node needs a component name.");
-            var selector = node["@catalogId"] ?? node["catalogId"];
+            var selector = _owner.IsLegacy ? null : node["@catalogId"] ?? node["catalogId"];
             string? explicitCatalog = null;
             if (selector is not null)
                 explicitCatalog = selector is JsonValue named && named.TryGetValue<string>(out var catalog) && catalog.Length > 0
@@ -183,7 +190,8 @@ public sealed partial class MacroExpander
             var call = (JsonObject)node.DeepClone();
             call.Remove("catalogId");
             call.Remove("@catalogId");
-            NormaliseEnvelope(call, key => macro.Parameters.Any(parameter => parameter.Name == key));
+            if (!_owner.IsLegacy)
+                NormaliseEnvelope(call, key => macro.Parameters.Any(parameter => parameter.Name == key));
             foreach (var parameter in macro.Parameters.Where(parameter => MacroCoercion.IsSlot(parameter.Type)))
                 if (call[parameter.Name] is { } slot)
                     call[parameter.Name] = LowerChildren(slot, scope);
@@ -203,7 +211,7 @@ public sealed partial class MacroExpander
 
         private JsonObject LowerPrimitive(JsonObject node, string name, string? explicitCatalog, Scope scope, bool isRoot)
         {
-            if (name.Normalize(NormalizationForm.FormKC) == "Surface")
+            if (!_owner.IsLegacy && name.Normalize(NormalizationForm.FormKC) == "Surface")
                 throw MacroFailure.Fatal("ValidationError", scope.Path, "A macro must not emit the reserved Surface component.");
             var owner = explicitCatalog ?? scope.Surface.Effective;
             // The ID is allocated last, so that the components a node refers to are numbered first.
@@ -213,7 +221,7 @@ public sealed partial class MacroExpander
                 if (member.Key is "component" or "id")
                     continue;
                 var key = member.Key;
-                if (Array.IndexOf(EnvelopeMixins, key) >= 0 && !_owner.Declares(owner, name, key))
+                if (!_owner.IsLegacy && Array.IndexOf(EnvelopeMixins, key) >= 0 && !_owner.Declares(owner, name, key))
                     key = "@" + key;
                 component[key] = LowerChildren(member.Value, scope);
             }
@@ -222,7 +230,7 @@ public sealed partial class MacroExpander
                 ? $"{scope.Namespace.RootId}__{local}"
                 : isRoot ? scope.Namespace.RootId : scope.Namespace.Allocate(name);
 
-            if (!component.ContainsKey("@catalogId") && Stamp(name, scope) is { } stamped)
+            if (!_owner.IsLegacy && !component.ContainsKey("@catalogId") && Stamp(name, scope) is { } stamped)
                 component["@catalogId"] = stamped;
             _owner.ApplyDefaults(component, component["@catalogId"]?.GetValue<string>() ?? scope.Surface.Effective, name);
             if (++_produced > _owner._options.MaxComponents)
@@ -239,7 +247,7 @@ public sealed partial class MacroExpander
             if (surface.Kind == SurfaceKind.Untracked || surface.IsForeign(_owner) ||
                 surface.Kind == SurfaceKind.Tracked && _owner.Defines(surface.Effective!, name))
                 return null;
-            var owners = _owner._catalogs.CatalogIds.Where(id => _owner.Defines(id, name)).Take(2).ToArray();
+            var owners = _owner.CatalogIds.Where(id => _owner.Defines(id, name)).Take(2).ToArray();
             return owners.Length == 1
                 ? owners[0]
                 : throw MacroFailure.Fatal("CatalogError", scope.Path, owners.Length == 0
@@ -275,9 +283,9 @@ public sealed partial class MacroExpander
         }
 
         // The call's own envelope members layer over the root that the macro produced. A call never moves its catalog onto the root.
-        private static void MergeEnvelope(JsonObject root, JsonObject call)
+        private void MergeEnvelope(JsonObject root, JsonObject call)
         {
-            foreach (var key in new[] { "@accessibility", "@metadata", "@checks" })
+            foreach (var key in _owner.IsLegacy ? new[] { "accessibility", "checks" } : new[] { "@accessibility", "@metadata", "@checks" })
             {
                 if (call[key] is not { } incoming)
                     continue;

@@ -12,6 +12,40 @@ internal static class ExpressCases
     private const string RendererStatePath = "conformance/agent/renderer_state.yaml";
     private const string GoldenDirectory = "catalogs/basic/v1/examples";
 
+    internal static bool HandlesLegacy(string path, string profile) => profile == "0.9.1" &&
+        path is ExpressPath + "compiler.yaml" or ExpressPath + "decompiler.yaml" or MultiCatalogPath;
+
+    internal static void RunLegacy(JsonElement test, string assets)
+    {
+        var args = test.GetProperty("args");
+        var source = args.TryGetProperty("catalog", out var file) ? file : args.GetProperty("catalogs")[0];
+        var bytes = source.ValueKind == JsonValueKind.String
+            ? File.ReadAllBytes(Path.Combine(assets, "conformance", source.GetString()!))
+            : Encoding.UTF8.GetBytes(source.GetRawText());
+        Require(LegacyCatalog.TryLoad(bytes, out var catalog, out var load), $"Could not load the legacy catalogue: {load}");
+        if (test.GetProperty("action").ValueEquals("compile"))
+        {
+            var error = Express.CompileV091(test.GetProperty("input").GetString()!, catalog!, out _);
+            var expected = test.GetProperty("expect_error");
+            Require(error is not null && expected.GetProperty("category").ValueEquals(error.Code) &&
+                (!expected.TryGetProperty("message", out var message) || error.Message.Contains(message.GetString()!, StringComparison.Ordinal)),
+                $"Unexpected compiler diagnostic: {error}");
+            return;
+        }
+
+        var original = test.GetProperty("messages");
+        var diagnostic = Express.DecompileV091(original.EnumerateArray(), catalog!, out var text);
+        Require(diagnostic is null, $"Could not decompile the legacy messages: {diagnostic}");
+        foreach (var fragment in test.GetProperty("expect_contains").EnumerateArray())
+            Require(text.Contains(fragment.GetString()!, StringComparison.Ordinal), $"Missing {fragment} in {text}");
+        if (test.TryGetProperty("expect_round_trip", out var roundTrip) && roundTrip.GetBoolean())
+        {
+            diagnostic = Express.CompileV091(text, catalog!, out var roundTripped);
+            Require(diagnostic is null && CoreCases.Equal(original, JsonSerializer.SerializeToElement(roundTripped)),
+                $"Legacy Express round trip differs: {diagnostic}");
+        }
+    }
+
     internal static bool IsExpress(string path, JsonElement test) =>
         path is ExpressPath + "compiler.yaml" or ExpressPath + "decompiler.yaml" or ExpressPath + "response_parser.yaml" or ExpressPath + "scaling.yaml" ||
         path == MultiCatalogPath && test.GetProperty("args").GetProperty("format").ValueEquals("express") ||

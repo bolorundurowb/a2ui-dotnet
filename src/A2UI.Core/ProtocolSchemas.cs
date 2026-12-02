@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace A2UI.Core;
 
 /// <summary>The pinned A2UI protocol schemas used by both SDKs.</summary>
-public static class ProtocolSchemas
+public static partial class ProtocolSchemas
 {
     private const string BaseUri = "https://a2ui.org/specification/v1_0/";
     internal static bool IsCommonTypes(string reference) =>

@@ -20,7 +20,7 @@ internal static class FluentBuilderAst
         _ => throw new InvalidDataException("Unsupported AST node.")
     };
 
-    internal static IReadOnlyList<JsonObject> RunCase(JsonElement test)
+    internal static IReadOnlyList<JsonObject> RunCase(JsonElement test, bool legacy = false)
     {
         var root = Build(test.GetProperty("input"));
         var components = ComponentFlattener.FlattenComponentTree(root!,
@@ -36,7 +36,8 @@ internal static class FluentBuilderAst
         }
 
         var surfaceId = test.GetProperty("surface_id").GetString()!;
-        return BuilderEnvelopes.Build(surfaceId, components, catalogId, dataModel);
+        return legacy ? A2UI.Agent.Builder.V091.BuilderEnvelopes.Build(surfaceId, components, catalogId, dataModel) :
+            BuilderEnvelopes.Build(surfaceId, components, catalogId, dataModel);
     }
 
     private static object? BuildObject(JsonElement value)

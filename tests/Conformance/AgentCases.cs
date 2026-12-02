@@ -357,6 +357,48 @@ internal static class AgentCases
         }
     }
 
+    internal static bool HandlesLegacyFormat(string path, string profile) =>
+        path == "conformance/agent/request_processor.yaml" && profile == "0.9.1";
+
+    internal static void RunLegacyFormat(JsonElement test)
+    {
+        var args = test.GetProperty("args");
+        var catalogs = new List<LegacyCatalog>();
+        foreach (var definition in args.GetProperty("catalogs").EnumerateArray())
+        {
+            Require(LegacyCatalog.TryLoad(System.Text.Encoding.UTF8.GetBytes(definition.GetRawText()), out var catalog, out var load),
+                $"Could not load the legacy catalogue: {load}");
+            catalogs.Add(catalog!);
+        }
+        var diagnostic = LegacyInferencePrompt.Create(ReadInferenceFormat(args.GetProperty("format")), catalogs, out var prompt);
+        if (test.TryGetProperty("expect_error", out var error))
+        {
+            Require(error.GetProperty("category").ValueEquals(diagnostic?.Code), $"Unexpected format diagnostic: {diagnostic}");
+            return;
+        }
+        Require(diagnostic is null && prompt is not null, $"Could not bind the legacy format: {diagnostic}");
+        foreach (var fragment in test.GetProperty("expect").GetProperty("prompt_snippet_contains").EnumerateArray())
+            Require(prompt!.Text.Contains(fragment.GetString()!, StringComparison.Ordinal), $"The prompt omits {fragment}.");
+    }
+
+    internal static void RunLegacyExpressPrompt(JsonElement test, string assets)
+    {
+        var file = test.GetProperty("args").GetProperty("catalogs")[0].GetProperty("catalog").GetString()!;
+        using var catalogue = JsonDocument.Parse(LoadCatalogBytes(file, assets));
+        var diagnostic = ExpressPrompt.CreateV091(catalogue.RootElement, out var prompt);
+        Require(diagnostic is null && prompt is not null, $"Legacy Express prompt generation failed: {diagnostic}");
+        CheckPromptFragments(test, prompt!);
+    }
+
+    private static void CheckPromptFragments(JsonElement test, IAgentPrompt prompt)
+    {
+        foreach (var group in new[] { "expect_contains", "expect_absent" })
+            if (test.TryGetProperty(group, out var fragments))
+                foreach (var fragment in fragments.EnumerateArray())
+                    Require(prompt.Text.Contains(fragment.GetString()!, StringComparison.Ordinal) ==
+                        (group == "expect_contains"), $"Unexpected prompt content for {fragment}.");
+    }
+
     private static void CheckPrompt(JsonElement test, string assets)
     {
         var args = test.GetProperty("args");
@@ -398,11 +440,7 @@ internal static class AgentCases
             var actual = CatalogInference.AgentCallableFunctions(registry).Order(StringComparer.Ordinal).ToArray();
             Require(actual.SequenceEqual(expected), "Callable function names differ.");
         }
-        foreach (var group in new[] { "expect_contains", "expect_absent" })
-            if (test.TryGetProperty(group, out var fragments))
-                foreach (var fragment in fragments.EnumerateArray())
-                    Require(prompt!.Text.Contains(fragment.GetString()!, StringComparison.Ordinal) ==
-                        (group == "expect_contains"), $"Unexpected prompt content for {fragment}.");
+        CheckPromptFragments(test, prompt!);
         if (test.TryGetProperty("expect_file", out var file))
         {
             var expected = File.ReadAllText(Path.Combine(assets, "conformance", file.GetString()!)).ReplaceLineEndings("\n").Trim();

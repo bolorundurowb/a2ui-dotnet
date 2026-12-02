@@ -27,7 +27,7 @@ The first turn negotiates capabilities, creates the form and sends separate comp
 
 The stable release requires every applicable case to pass in the pinned
 correctness and scaling inventories. An exclusion has a specific profile or
-fixture reason. Pending cases stay applicable and block the release. The first
+fixture reason. Pending cases in the stable profile stay applicable and block the release. The first
 stable profile excludes legacy A2UI v0.x and the experimental Atom and Elemental
 inference formats. All six pinned streamed-answer cases pass through
 `RequestProcessor.OpenStreamedAnswer` using a headless `RendererState`.
@@ -38,11 +38,11 @@ Each case counts once in the run mode that applies to it.
 
 | Suite and run | Passed | Failed | Pending | Excluded | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Core correctness | 613 | 0 | 0 | 249 | 862 |
-| Agent correctness | 795 | 0 | 0 | 270 | 1,065 |
+| Core correctness | 615 | 0 | 127 | 120 | 862 |
+| Agent correctness | 831 | 0 | 142 | 92 | 1,065 |
 | Core scaling | 2 | 0 | 0 | 1 | 3 |
-| Agent scaling | 7 | 0 | 0 | 1 | 8 |
-| **Total** | **1,417** | **0** | **0** | **521** | **1,938** |
+| Agent scaling | 7 | 0 | 1 | 0 | 8 |
+| **Total** | **1,455** | **0** | **270** | **213** | **1,938** |
 
 The 1.0 badge includes 1,466 cases, including the shared data model and
 path-resolution cases. Of those, 1,402 pass and 64 are excluded. The message processor harness adapts
@@ -216,7 +216,23 @@ On .NET 8.0.34 for Windows x64 at upstream revision `d63fd4306da7c3ffb0c8d2b5d5e
 | Renderer framework adapters | Ship separately from the SDKs. Select and verify the first adapter, with Blazor as a candidate. [#36](https://github.com/bolorundurowb/a2ui-dotnet/issues/36) |
 | Additional transports | Ship independently of the SDKs. Select and verify the first binding beyond the ASP.NET Core SSE sample, with A2A and AG-UI as candidates. [#37](https://github.com/bolorundurowb/a2ui-dotnet/issues/37) |
 
-A2UI 0.9.1 and other legacy wire versions remain outside the stable profile. Reconsider 0.9.1 with a named consumer and captured payloads in the required directions.
+### A2UI 0.9.1 Agent compatibility
+
+`DirectJson.CompileV091` validates and returns ordered Basic Catalogue envelopes for hosts to send to a legacy renderer. It preserves either schema-accepted wire spelling, `v0.9` or `v0.9.1`. `DirectJson.ParseV091RendererMessage` validates returning action and error envelopes for the host to handle.
+
+All 43 pinned 0.9.1 Basic Catalogue examples compile on .NET 8.0.14. The headless replay passes a `v0.9.1` button example from the .NET Agent to Python Core 0.7.0 and returns the invoked action to the Agent. The examples and replay are separate from the badge. [Headless replay](../tests/Interop/README.md#a2ui-091-agent-replay)
+
+The pinned 0.9.1 inventory has **295 passing, nine excluded, and zero pending or failing**. All 295 applicable cases pass. Agent covers legacy Direct JSON streaming, Express, macro expansion, and the builder. Core covers legacy wire messages, catalogues, binding resolution, and headless state and node tracking.
+
+The legacy streaming scaling case feeds 100 and 400 components in 16-character chunks. On .NET 8.0.14, median times fell from 155.76 and 1,973.72 ms to 53.96 and 138.57 ms. The growth ratio fell from 12.67× to 2.57× against the upstream 8× limit. The stream retains a validated component prefix, validates each growing component independently, and materialises the cumulative wire array when a caller reads it. [Pinned scaling case](https://github.com/a2ui-project/a2ui/blob/d63fd4306da7c3ffb0c8d2b5d5ef5d4507605dbe/conformance/agent/direct_json/scaling.yaml)
+
+The nine exclusions remain in the badge denominator and are recorded individually in the conformance report.
+
+- Five legacy prompt fixtures explicitly set `args.version` to `0.8`. [Pinned prompt fixtures](https://github.com/a2ui-project/a2ui/blob/d63fd4306da7c3ffb0c8d2b5d5ef5d4507605dbe/conformance/agent/legacy/inference_format.yaml#L179-L267)
+- Three fixtures send 1.0 wire messages. They cover inline surface creation, a component catalogue mismatch and renderer RPC. [Inline surface fixture](https://github.com/a2ui-project/a2ui/blob/d63fd4306da7c3ffb0c8d2b5d5ef5d4507605dbe/conformance/agent/legacy/streaming_parser.yaml#L3272-L3294) · [Catalogue mismatch fixture](https://github.com/a2ui-project/a2ui/blob/d63fd4306da7c3ffb0c8d2b5d5ef5d4507605dbe/conformance/core/message_processor_v1_0.yaml#L328-L360) · [RPC fixture](https://github.com/a2ui-project/a2ui/blob/d63fd4306da7c3ffb0c8d2b5d5ef5d4507605dbe/conformance/core/rpc_functions.yaml#L440-L468)
+- One older streaming fixture expects an unpaired high surrogate in an intermediate text value. The newer pinned legacy fixture expects valid text at that boundary and the full emoji after the next chunk. The stream passes the newer fixture. [Older fixture](https://github.com/a2ui-project/a2ui/blob/d63fd4306da7c3ffb0c8d2b5d5ef5d4507605dbe/conformance/agent/legacy/streaming_parser.yaml#L3105-L3153) · [Newer fixture](https://github.com/a2ui-project/a2ui/blob/d63fd4306da7c3ffb0c8d2b5d5ef5d4507605dbe/conformance/agent/direct_json/response_streaming.yaml#L3366-L3400)
+
+Four pending cases under `agent/legacy/inference_format.yaml` use 1.0. The Direct JSON case supplies a `1.0` input envelope and expects `1.0` output. The Express, Elemental and Atom cases declare a `1.0` catalogue and expect `1.0` output. The inventory classified these cases as legacy based on their directory. The full reports retain all four as pending 1.0 fixtures under a separate profile. They are outside the 0.9.1 badge and the existing stable 1.0 release gate. [Pinned fixtures](https://github.com/a2ui-project/a2ui/blob/d63fd4306da7c3ffb0c8d2b5d5ef5d4507605dbe/conformance/agent/legacy/inference_format.yaml#L311-L453)
 
 ## .NET package compatibility
 
