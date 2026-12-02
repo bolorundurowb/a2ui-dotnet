@@ -13,16 +13,25 @@ public sealed class LegacySurfaceState
     private readonly Dictionary<string, LegacyCatalog> _catalogues;
     private readonly Dictionary<string, Surface> _surfaces = new(StringComparer.Ordinal);
     private readonly bool _validateCatalogue;
+    private readonly bool _validateGraph;
     private long _retainedBytes;
 
     /// <summary>Creates a legacy state tracker for the supplied catalogue IDs.</summary>
     /// <param name="catalogues">Available catalogues keyed by the IDs accepted on the wire.</param>
     /// <param name="validateCatalogue">Whether to check merged components and themes against their catalogue schemas.</param>
     public LegacySurfaceState(IReadOnlyDictionary<string, LegacyCatalog> catalogues, bool validateCatalogue = true)
+        : this(catalogues, validateCatalogue, validateGraph: false) { }
+
+    /// <summary>Creates a legacy state tracker with optional strict graph checks.</summary>
+    /// <param name="catalogues">Available catalogues keyed by the IDs accepted on the wire.</param>
+    /// <param name="validateCatalogue">Whether to check merged component and theme schemas.</param>
+    /// <param name="validateGraph">Whether each component update must form a complete, reachable root tree.</param>
+    public LegacySurfaceState(IReadOnlyDictionary<string, LegacyCatalog> catalogues, bool validateCatalogue, bool validateGraph)
     {
         ArgumentNullException.ThrowIfNull(catalogues);
         _catalogues = new(catalogues, StringComparer.Ordinal);
         _validateCatalogue = validateCatalogue;
+        _validateGraph = validateGraph;
     }
 
     /// <summary>Reads the committed state of a live surface.</summary>
@@ -83,7 +92,8 @@ public sealed class LegacySurfaceState
             var theme = body.TryGetProperty("theme", out var suppliedTheme) ? suppliedTheme.Clone() : default;
             if (_validateCatalogue && theme.ValueKind != JsonValueKind.Undefined &&
                 catalogue.ValidateTheme(theme) is { } themeError)
-                return themeError;
+                return new("ValidationError", "/theme" + themeError.Path,
+                    $"Validation failed for theme on surface '{id}': {themeError.Message}");
             var send = body.TryGetProperty("sendDataModel", out var flag) && flag.GetBoolean();
             var snapshot = new SurfaceSnapshot(id, catalogId, send, EmptyObject,
                 ImmutableDictionary<string, JsonElement>.Empty.WithComparers(StringComparer.Ordinal));
@@ -99,7 +109,15 @@ public sealed class LegacySurfaceState
             return null;
         }
 
-        return operation.NameEquals("updateDataModel") ? UpdateData(current!, body) : UpdateComponents(current!, body);
+        if (operation.NameEquals("updateDataModel"))
+            return UpdateData(current!, body);
+        var result = UpdateComponents(current!, body);
+        if (result?.Code is "circularReference" or "graphDepth" or "danglingReference" or "orphanComponent" or "duplicateComponent")
+        {
+            var recursive = result.Code is "circularReference" or "graphDepth";
+            rendererError = CreateErrorEnvelope(envelope, id, recursive ? "RECURSION_LIMIT_EXCEEDED" : "INTEGRITY_ERROR", result.Message);
+        }
+        return result is null ? null : result with { Code = result.Code == "ResourceLimit" ? result.Code : "ValidationError" };
     }
 
     private A2uiDiagnostic? UpdateData(Surface surface, JsonElement update)
@@ -130,7 +148,7 @@ public sealed class LegacySurfaceState
         {
             var id = patch.GetProperty("id").GetString()!;
             if (!seen.Add(id))
-                return new("ValidationError", "/updateComponents/components", $"Duplicate component ID '{id}'.");
+                return new("duplicateComponent", "/updateComponents/components", $"Duplicate component ID '{id}'.");
             var exists = components.TryGetValue(id, out var previous);
             var hasType = patch.TryGetProperty("component", out var type);
             if (hasType && type.ValueKind != JsonValueKind.String || !hasType && !exists)
@@ -148,17 +166,25 @@ public sealed class LegacySurfaceState
                 component = ProtocolSchemas.Parse(merged.ToJsonString());
             }
             if (_validateCatalogue && _catalogues[snapshot.CatalogId!].ValidateComponent(component) is { } error)
-                return error;
+                return error with { Message = $"Validation failed for component '{component.GetProperty("component").GetString()}': {error.Message}" };
+            foreach (var member in component.EnumerateObject())
+                if (member.Name is "@metadata" or "@catalogId" or "@accessibility" &&
+                    !DeclaresProperty(_catalogues[snapshot.CatalogId!], component, member.Name))
+                    return new("ValidationError", "/updateComponents/components", $"Unexpected component property '{member.Name}'.");
 
             components[id] = component;
             bytes += EncodedSize(component) - EncodedSize(previous);
         }
-        return Store(snapshot.Id, surface with
-        {
-            Snapshot = snapshot with { Components = components.ToImmutable() },
-            Bytes = bytes
-        }, surface.Bytes);
+        var candidate = snapshot with { Components = components.ToImmutable() };
+        if (_validateGraph && ComponentGraph.ValidateLegacy(candidate, _catalogues[snapshot.CatalogId!]) is { } graphError)
+            return graphError;
+        return Store(snapshot.Id, surface with { Snapshot = candidate, Bytes = bytes }, surface.Bytes);
     }
+
+    private static bool DeclaresProperty(LegacyCatalog catalogue, JsonElement component, string name) =>
+        catalogue.TryGetComponentSchema(component.GetProperty("component").GetString()!, out var schema) &&
+        WireJson.IsObject(schema) && schema.TryGetProperty("properties", out var properties) &&
+        WireJson.IsObject(properties) && properties.TryGetProperty(name, out _);
 
     private A2uiDiagnostic? Store(string id, Surface surface, long previousBytes)
     {
@@ -173,13 +199,16 @@ public sealed class LegacySurfaceState
     private static A2uiDiagnostic IntegrityError(JsonElement envelope, string id, string message,
         out JsonElement? rendererError)
     {
-        rendererError = ProtocolSchemas.Parse(new JsonObject
-        {
-            ["version"] = envelope.GetProperty("version").GetString(),
-            ["error"] = new JsonObject { ["code"] = "INTEGRITY_ERROR", ["surfaceId"] = id, ["message"] = message }
-        }.ToJsonString());
+        rendererError = CreateErrorEnvelope(envelope, id, "INTEGRITY_ERROR", message);
         return new("IntegrityError", "/surfaceId", message);
     }
+
+    private static JsonElement CreateErrorEnvelope(JsonElement envelope, string id, string code, string message) =>
+        ProtocolSchemas.Parse(new JsonObject
+        {
+            ["version"] = envelope.GetProperty("version").GetString(),
+            ["error"] = new JsonObject { ["code"] = code, ["surfaceId"] = id, ["message"] = message }
+        }.ToJsonString());
 
     private static int EncodedSize(JsonElement value) =>
         value.ValueKind == JsonValueKind.Undefined ? 0 : Encoding.UTF8.GetByteCount(value.GetRawText());

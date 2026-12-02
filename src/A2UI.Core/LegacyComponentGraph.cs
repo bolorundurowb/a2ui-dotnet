@@ -1,0 +1,40 @@
+namespace A2UI.Core;
+
+internal static partial class ComponentGraph
+{
+    internal static A2uiDiagnostic? ValidateLegacy(SurfaceSnapshot snapshot, LegacyCatalog catalogue)
+    {
+        const string path = "/updateComponents/components";
+        var nodes = new Dictionary<string, Node>(StringComparer.Ordinal);
+        foreach (var (id, component) in snapshot.Components)
+        {
+            var type = component.GetProperty("component").GetString()!;
+            if (!catalogue.TryGetComponentSchema(type, out var schema))
+                return new("unknownCatalogItem", path, $"Unknown component type '{type}'.");
+            var edges = new List<Edge>();
+            Collect(component, schema, catalogue.Definition, "", edges, 0, null, null, catalogue);
+            nodes.Add(id, new(type, schema, edges, path, null));
+        }
+
+        var root = snapshot.RootComponentId;
+        if (!nodes.ContainsKey(root))
+            return new("missingRoot", path, "Missing root component.");
+        foreach (var (id, node) in nodes)
+            foreach (var edge in node.Edges)
+                if (!nodes.ContainsKey(edge.Id))
+                    return new("danglingReference", edge.Path, $"Dangling reference: '{id}' references non-existent component '{edge.Id}'.");
+        var depths = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (Visit(root, nodes, depths, path, 0, CancellationToken.None) is { } error)
+            return error.Code switch
+            {
+                "circularReference" when error.Message.StartsWith("Self-reference", StringComparison.Ordinal) =>
+                    error with { Message = "Circular reference detected: " + error.Message },
+                "circularReference" => error with { Message = "Circular reference detected. " + error.Message },
+                _ => error
+            };
+        foreach (var id in nodes.Keys)
+            if (!depths.ContainsKey(id))
+                return new("orphanComponent", path, $"Orphaned component '{id}' is not reachable from '{root}'.");
+        return null;
+    }
+}

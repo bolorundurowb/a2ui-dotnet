@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace A2UI.Core;
 
@@ -6,14 +7,35 @@ namespace A2UI.Core;
 public sealed class LegacyCatalog
 {
     private readonly SchemaValidator _validator;
+    private readonly JsonElement _validationDocument;
+
+    internal static bool IsCommonReference(string reference, string pointer) =>
+        reference is "common_types.json" or "https://a2ui.org/specification/v0_9/common_types.json" ||
+        reference.Length == 0 && pointer is "/$defs/ComponentId" or "/$defs/ChildList";
+
+    internal bool MatchesBranch(JsonElement value, JsonElement schema) => _validator.Validate(value, schema, _validationDocument) is null;
+
+    internal bool TryGetComponentSchema(string type, out JsonElement schema)
+    {
+        schema = default;
+        return Definition.TryGetProperty("components", out var components) && components.TryGetProperty(type, out schema);
+    }
 
     private LegacyCatalog(JsonElement definition)
     {
         Definition = definition;
+        var document = JsonNode.Parse(definition.GetRawText())!.AsObject();
+        var definitions = document["$defs"] as JsonObject ?? new JsonObject();
+        foreach (var common in ProtocolSchemas.CommonTypesV091.GetProperty("$defs").EnumerateObject())
+            if (!definitions.ContainsKey(common.Name))
+                definitions[common.Name] = new JsonObject { ["$ref"] = "common_types.json#/$defs/" + common.Name };
+        if (!document.ContainsKey("$defs"))
+            document["$defs"] = definitions;
+        _validationDocument = ProtocolSchemas.Parse(document.ToJsonString());
         _validator = new(reference => reference switch
         {
             "common_types.json" or "https://a2ui.org/specification/v0_9/common_types.json" => ProtocolSchemas.CommonTypesV091,
-            "catalog.json" => Definition,
+            "catalog.json" => _validationDocument,
             _ => null
         });
     }
@@ -76,9 +98,10 @@ public sealed class LegacyCatalog
 
     internal A2uiDiagnostic? ValidateTheme(JsonElement theme)
     {
-        if (!Definition.TryGetProperty("$defs", out var definitions) || !definitions.TryGetProperty("theme", out var schema))
-            return WireJson.IsObject(theme) ? null : new("ValidationError", "/theme", "Expected a theme object.");
-        return _validator.Validate(theme, schema, Definition);
+        if (Definition.TryGetProperty("$defs", out var definitions) && definitions.TryGetProperty("theme", out var schema) ||
+            Definition.TryGetProperty("theme", out schema))
+            return _validator.Validate(theme, schema, _validationDocument);
+        return WireJson.IsObject(theme) ? null : new("ValidationError", "/theme", "Expected a theme object.");
     }
 
     /// <summary>Validates a complete component and any nested calls against this catalogue.</summary>
@@ -92,11 +115,23 @@ public sealed class LegacyCatalog
         if (!component.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String)
             return new("ValidationError", "/id", "Expected a component ID.");
         var name = type.GetString()!;
-        if (!Definition.TryGetProperty("components", out var components) || !components.TryGetProperty(name, out var schema))
+        if (!TryGetComponentSchema(name, out var schema))
             return new("ValidationError", "/component", $"Unknown component type '{name}'.");
         if (Definition.TryGetProperty("$defs", out var definitions) && definitions.TryGetProperty("anyComponent", out var union))
-            return _validator.Validate(component, schema, Definition) ?? _validator.Validate(component, union, Definition);
+            return _validator.Validate(component, schema, _validationDocument) ?? _validator.Validate(component, union, _validationDocument);
 
-        return _validator.ValidateComponent(component, schema, Definition, ProtocolSchemas.CommonTypesV091, null);
+        // Custom component schemas describe properties. The wire envelope owns the ID and type.
+        if (schema.ValueKind == JsonValueKind.Object && schema.TryGetProperty("additionalProperties", out var additional) &&
+            additional.ValueKind == JsonValueKind.False)
+        {
+            var payload = JsonNode.Parse(component.GetRawText())!.AsObject();
+            if (!schema.TryGetProperty("properties", out var fields) || !fields.TryGetProperty("id", out _))
+                payload.Remove("id");
+            if ((!schema.TryGetProperty("properties", out fields) || !fields.TryGetProperty("component", out _)) &&
+                (!schema.TryGetProperty("required", out var required) || !required.EnumerateArray().Any(field => field.ValueEquals("component"))))
+                payload.Remove("component");
+            return _validator.Validate(ProtocolSchemas.Parse(payload.ToJsonString()), schema, _validationDocument);
+        }
+        return _validator.ValidateComponent(component, schema, _validationDocument, ProtocolSchemas.CommonTypesV091, null);
     }
 }
