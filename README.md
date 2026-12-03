@@ -5,6 +5,8 @@
 # A2UI for .NET
 
 [![Build](https://github.com/bolorundurowb/a2ui-dotnet/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/bolorundurowb/a2ui-dotnet/actions/workflows/build.yml)
+[![A2UI.Core on NuGet](https://img.shields.io/nuget/v/A2UI.Core?label=A2UI.Core)](https://www.nuget.org/packages/A2UI.Core/)
+[![A2UI.Agent on NuGet](https://img.shields.io/nuget/v/A2UI.Agent?label=A2UI.Agent)](https://www.nuget.org/packages/A2UI.Agent/)
 [![A2UI 1.0 conformance](docs/conformance-1.0-badge.svg)](https://github.com/bolorundurowb/a2ui-dotnet/actions/workflows/conformance.yml)
 [![A2UI 0.9.1 conformance](docs/conformance-0.9.1-badge.svg)](https://github.com/bolorundurowb/a2ui-dotnet/actions/workflows/conformance.yml)
 [![Experimental conformance](docs/conformance-experimental-badge.svg)](https://github.com/bolorundurowb/a2ui-dotnet/actions/workflows/conformance.yml)
